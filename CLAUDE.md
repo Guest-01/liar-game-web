@@ -233,8 +233,8 @@ npm run bots -- --help
   브라우저로 확인, H4의 모바일 Safari 백그라운드 복귀 실기기 확인.
   C4(출처 제한)는 2026-09-27에 보류로 결정했다
 - 운영 교체 후 카카오톡 미리보기가 예전 카드로 보이면 카카오 공유 디버거에서 캐시를 지운다
-- **Dockerfile의 `USER node`·`HEALTHCHECK`는 로컬 이미지로 확인하지 못했다** (2026-11-22,
-  Docker Desktop이 꺼져 있었다). 다음 태그 전에 `docker build` 후 `docker ps`에서
-  `(healthy)`가 뜨는지, `docker exec <이름> id`가 node인지 확인한다.
+- Dockerfile을 고치면 로컬 이미지로 확인한다 — `docker build` 후 `docker ps`에 `(healthy)`가
+  뜨는지, `docker exec <이름> id`가 node인지. (2026-11-22에 `USER node`·`HEALTHCHECK`를
+  이렇게 확인했다. 테스트와 CI는 이미지를 실행해 보지 않는다.)
 - 알려진 공백: 신고·음소거·금칙어 없음, 라운드 중 플레이어 강퇴 불가, 클라이언트 오류 수집 없음,
   WebSocket 출처 제한 없음(C4 보류)
