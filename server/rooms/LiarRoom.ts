@@ -193,9 +193,21 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
     this.state.players.delete(sessionId);
     this.nominations.delete(sessionId);
     this.finalVotes.delete(sessionId);
+    // 설명 순서에서도 뺀다. **어느 페이즈에서 나갔든** 해야 한다 — 제시어 확인 중에
+    // 나간 사람이 순서에 남으면 설명 단계에서 그 "유령 차례"를 통째로 기다린다.
+    const describerLeft = this.pruneDescriptionOrder();
 
     if (wasHost) this.reassignHost();
     if (this.state.players.size === 0) return;
+
+    // 참가자가 모두 나가고 관전자만 남았다. 관전자는 메시지를 보낼 수 없고 호스트도
+    // 될 수 없어서, 그대로 두면 아무도 진행할 수 없는 방이 된다. 라운드를 접고
+    // 대기실로 돌아가 관전자를 참가자로 올린다 (backToLobby가 호스트도 정한다).
+    if (this.playerCount() === 0) {
+      this.system("참가자가 모두 나가 대기실로 돌아갑니다");
+      this.backToLobby();
+      return;
+    }
 
     if (IN_ROUND_PHASES.has(this.state.phase as Phase)) {
       // ① 이미 결과가 확정된 경우가 최우선이다.
@@ -224,9 +236,37 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
       if (wasLiar) { this.handleLiarDeparture(); return; }
       // ④ 피고 이탈
       if (wasDefendant) { this.handleDefendantDeparture(); return; }
-      this.reconcileAfterLeave();
+      this.reconcileAfterLeave(describerLeft);
     }
     this.refresh();
+  }
+
+  /**
+   * 나간 사람을 설명 순서에서 빼고 **현재 인덱스를 함께 맞춘다.**
+   *
+   * 인덱스를 그대로 두면, 현재 차례보다 앞 순서 사람이 빠질 때 배열이 한 칸 당겨져
+   * 인덱스가 다음 사람을 가리킨다 — 지금 설명하던 사람의 차례가 통째로 사라진다
+   * (2026-11-22 재현: 6명 중 1번이 나가자 2번 차례가 3번으로 넘어갔다).
+   *
+   * @returns 지금 설명 차례였던 사람이 빠졌는가
+   */
+  private pruneDescriptionOrder(): boolean {
+    const order = [...this.state.descriptionOrder];
+    const idx = this.state.currentDescriberIndex;
+    const alive: string[] = [];
+    let removedBefore = 0;
+    let currentLeft = false;
+    order.forEach((id, i) => {
+      const p = this.state.players.get(id);
+      if (p && !p.isSpectator) { alive.push(id); return; }
+      if (i < idx) removedBefore += 1;
+      else if (i === idx) currentLeft = true;
+    });
+    if (alive.length === order.length) return false;
+
+    this.state.descriptionOrder = new ArraySchema<string>(...alive);
+    this.state.currentDescriberIndex = Math.min(idx - removedBefore, alive.length);
+    return currentLeft;
   }
 
   /**
@@ -490,6 +530,11 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
 
   private advanceDescriber(): void {
     this.state.currentDescriberIndex += 1;
+    this.startDescriberTurn();
+  }
+
+  /** 현재 인덱스의 사람에게 **새 제한시간으로** 차례를 준다. 남은 사람이 없으면 토론으로. */
+  private startDescriberTurn(): void {
     if (this.state.currentDescriberIndex >= this.state.descriptionOrder.length) {
       this.startDiscussion();
     } else {
@@ -686,6 +731,14 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
         return;
 
       case "scoreboard":
+        // 결과 화면과 점수판은 라운드 밖이라 그 사이의 이탈은 라운드를 무효로 만들지
+        // 않는다. 여기서 인원을 다시 보지 않으면 2~3명으로 다음 라운드가 시작된다.
+        // 매치를 마치고 최종 순위를 보여준다 (점수는 남아 있다).
+        if (!canStartMatch(this.playerCount())) {
+          this.system("인원이 부족해 매치를 마칩니다");
+          this.enterPhase("match-result");
+          return;
+        }
         if (this.lastRoundVoided) {
           // 무효 라운드는 라운드 수를 소모하지 않는다 — 같은 번호로 다시
           this.startRound(false);
@@ -707,6 +760,7 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
   /** 매치를 끝내고 대기실로. 점수를 초기화한다. */
   private backToLobby(): void {
     this.promoteSpectators();
+    this.secret = null;                // 라운드 도중에 접힐 수도 있다 (참가자 전원 이탈)
     clearSecrets(this.players());
     this.clearRoundResult();
     this.state.round = 0;
@@ -741,7 +795,7 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
    * 남은 전원은 이미 완료했는데 아무 메시지도 오지 않아 영원히 멈춘다.
    * 타이머가 있는 페이즈는 만료로 복구되지만 **제시어 확인은 무기한**이다.
    */
-  private reconcileAfterLeave(): void {
+  private reconcileAfterLeave(describerLeft: boolean): void {
     switch (this.state.phase) {
       case "word-check":
         if (this.players().every((p) => p.hasCheckedWord)) {
@@ -751,20 +805,13 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
         return;
 
       case "description":
-      case "description-reveal": {
-        // 순서 배열과 인덱스가 어긋나는 것을 바로잡는다. (체크리스트 A3)
-        const alive = this.state.descriptionOrder.filter((id) => this.state.players.has(id));
-        if (alive.length !== this.state.descriptionOrder.length) {
-          this.state.descriptionOrder = new ArraySchema<string>(...alive);
-          if (this.state.currentDescriberIndex > this.state.descriptionOrder.length) {
-            this.state.currentDescriberIndex = this.state.descriptionOrder.length;
-          }
-        }
-        if (this.state.phase === "description" && !this.currentDescriberId()) {
-          this.startDiscussion();
-        }
+      case "description-reveal":
+        // 순서와 인덱스는 pruneDescriptionOrder()가 이미 맞췄다 (체크리스트 A3).
+        // 차례였던 사람이 나갔다면 인덱스는 벌써 다음 사람을 가리킨다. 그 사람이
+        // **새 제한시간으로** 시작하게 한다 — 그대로 두면 앞사람이 쓰고 남은 시간만
+        // 물려받는다. 타이핑 연출 중이었다면 나간 사람의 연출은 끊는다.
+        if (describerLeft) this.startDescriberTurn();
         return;
-      }
 
       case "discussion":
         this.maybeCloseDiscussionEarly();

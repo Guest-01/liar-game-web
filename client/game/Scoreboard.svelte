@@ -1,6 +1,7 @@
 <script lang="ts">
   import { game, isHost, playerList, send } from "../lib/connection.svelte.js";
-  import { SCORE_RULES, explainRoundDelta, isMatchOver, rank } from "../../shared/rules.js";
+  import { SCORE_RULES, canStartMatch, explainRoundDelta, isMatchOver, rank } from "../../shared/rules.js";
+  import { MIN_PLAYERS } from "../../shared/constants.js";
 
   const s = $derived(game.snapshot!);
   const voided = $derived(s.roundEndReason === "voided");
@@ -14,8 +15,12 @@
     });
   const matchOver = $derived(!voided && isMatchOver(s.round, s.totalRounds));
 
+  // 결과 화면 사이에 사람이 빠져 최소 인원이 안 되면 서버가 매치를 마친다
+  const short = $derived(!canStartMatch(playerList().length));
+
   const label = $derived(
-    voided ? "라운드 다시 시작"
+    short ? "최종 결과 보기"
+    : voided ? "라운드 다시 시작"
     : matchOver ? "최종 결과 보기"
     : `${s.round + 1}라운드 시작`,
   );
@@ -68,6 +73,13 @@
       </dd>
     {/each}
   </dl>
+
+  {#if short}
+    <p class="text-center text-sm text-warning">
+      인원이 부족해 다음 라운드를 시작할 수 없습니다 (최소 {MIN_PLAYERS}명).
+      누가 더 들어오면 이어서 할 수 있습니다.
+    </p>
+  {/if}
 
   <div class="text-center">
     {#if isHost()}

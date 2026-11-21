@@ -109,6 +109,132 @@ describe("이탈 뒤 페이즈 재평가", () => {
   });
 });
 
+/**
+ * 설명 순서 배열과 현재 인덱스는 **어느 페이즈에서 누가 나가든** 함께 맞아야 한다.
+ * 2026-11-22 리뷰에서 세 가지가 재현됐다 — 앞 순서가 나가면 차례가 한 명 건너뛰고,
+ * 제시어 확인 중 나간 사람의 유령 차례가 남고, 차례인 사람이 나가면 다음 사람이
+ * 남은 시간만 물려받았다.
+ */
+describe("설명 순서 정리", () => {
+  const client = (clients: any[], id: string) => clients.find((c) => c.sessionId === id)!;
+
+  async function inDescription(n: number) {
+    const r = await inRound(n);
+    for (const c of r.clients) c.send("check-word", {});
+    await until(() => r.room.state.phase === "description", "설명 시작");
+    const order: string[] = [...r.room.state.descriptionOrder];
+    // 나갈 사람(앞 순서)이 라이어가 되지 않게 맨 뒤 사람으로 고정한다
+    r.room.secret.liarId = order[order.length - 1];
+    return { ...r, order };
+  }
+
+  it("★ 이미 설명한 앞 순서 사람이 나가도 지금 차례가 건너뛰지 않는다", async () => {
+    const { room, clients, order } = await inDescription(6);
+    client(clients, order[0]!).send("submit-description", { text: "첫 설명" });
+    await until(() => room.state.currentDescriberIndex === 1 && room.state.phase === "description", "2번째 차례");
+
+    await client(clients, order[0]!).leave();
+    await until(() => room.state.players.size === 5, "이탈 확정");
+    expect(room.state.descriptionOrder[room.state.currentDescriberIndex], "차례는 그대로 2번째 사람").toBe(order[1]);
+    expect(room.state.phase).toBe("description");
+
+    // 끝까지 진행하면 남은 전원이 설명을 마친다
+    for (let guard = 0; guard < 10 && room.state.phase !== "discussion"; guard++) {
+      const cur = room.state.descriptionOrder[room.state.currentDescriberIndex];
+      const before = room.state.currentDescriberIndex;
+      client(clients, cur).send("submit-description", { text: "설명" });
+      await until(() => room.state.currentDescriberIndex !== before || room.state.phase === "discussion", "다음 차례");
+    }
+    expect(room.state.phase).toBe("discussion");
+    for (const p of room.state.players.values()) expect(p.description, p.nickname).not.toBe("");
+  });
+
+  it("★ 차례인 사람이 나가면 다음 사람이 새 제한시간으로 시작한다", async () => {
+    const { room, clients, order } = await inDescription(6);
+    await wait(700);                                   // 첫 설명자가 시간을 쓴 뒤 나간다
+    await client(clients, order[0]!).leave();
+    await until(() => room.state.players.size === 5, "이탈 확정");
+
+    expect(room.state.descriptionOrder[room.state.currentDescriberIndex]).toBe(order[1]);
+    expect(room.state.phase).toBe("description");
+    expect(room.timer.remainingMs(), "물려받지 않고 새로 센다").toBeGreaterThan(room.state.descriptionTime * 1000 - 400);
+  });
+
+  it("마지막 차례인 사람이 나가면 토론으로 넘어간다", async () => {
+    const { room, clients, order } = await inDescription(5);
+    room.secret.liarId = order[0];                     // 이번에는 맨 뒤 사람이 나간다
+    for (let i = 0; i < 4; i++) {
+      client(clients, order[i]!).send("submit-description", { text: "설명" });
+      await until(() => room.state.currentDescriberIndex === i + 1, "다음 차례");
+    }
+    await client(clients, order[4]!).leave();
+    await until(() => room.state.phase === "discussion", "토론");
+    expect(room.state.descriptionOrder.length).toBe(4);
+  });
+
+  it("★ 제시어 확인 중 나간 사람의 유령 차례가 남지 않는다", async () => {
+    const { room, clients } = await inRound(5);
+    const leaver = nonLiarLeaver(room, clients, [clients[0]]);
+    await leaver.leave();
+    await until(() => room.state.players.size === 4, "이탈 확정");
+    for (const c of clients) if (c !== leaver) c.send("check-word", {});
+    await until(() => room.state.phase === "description", "설명 시작");
+
+    const order: string[] = [...room.state.descriptionOrder];
+    expect(order).toHaveLength(4);
+    for (const id of order) expect(room.state.players.has(id)).toBe(true);
+  });
+
+  it("토론 중에 나가도 순서와 인덱스가 어긋나지 않는다", async () => {
+    const { room, clients } = await inRound(5);
+    room.state.descriptionAttempts = 1;
+    room.state.currentDescriberIndex = room.state.descriptionOrder.length;   // 설명을 마친 상태
+    room.startDiscussion();
+    await nonLiarLeaver(room, clients).leave();
+    await until(() => room.state.players.size === 4, "이탈 확정");
+    expect(room.state.descriptionOrder.length).toBe(4);
+    expect(room.state.currentDescriberIndex).toBe(4);
+  });
+});
+
+describe("결과 화면 사이의 이탈", () => {
+  it("★ 점수판에서 4명 미만이면 다음 라운드 대신 매치를 마친다", async () => {
+    const { room, clients } = await inRound(4);
+    room.endRound("citizen", "liar-executed-wrong-guess");
+    await until(() => room.state.phase === "round-result", "결과");
+    await clients[2]!.leave();
+    await clients[3]!.leave();
+    await until(() => room.state.players.size === 2, "2명 남음");
+
+    clients[0]!.send("next-round", {});
+    await until(() => room.state.phase === "scoreboard", "점수판");
+    clients[0]!.send("next-round", {});
+    await until(() => room.state.phase !== "scoreboard", "다음");
+    expect(room.state.phase, "2명으로 라운드를 시작하지 않는다").toBe("match-result");
+    expect(room.state.round).toBe(1);
+  });
+
+  it("★ 참가자가 모두 나가고 관전자만 남으면 대기실로 돌아가 관전자가 호스트가 된다", async () => {
+    const { room, clients } = await roomN(4);
+    room.state.maxPlayers = 6;
+    await startMatch(room, clients[0]!);
+    const s1 = await colyseus.connectTo(room, { nickname: "관전1" });
+    const s2 = await colyseus.connectTo(room, { nickname: "관전2" });
+    await until(() => room.state.players.size === 6, "관전자 입장");
+
+    for (const c of clients) await c.leave();
+    await until(() => room.state.phase === "waiting", "대기실 복귀");
+
+    const left = [...room.state.players.values()];
+    expect(left.map((p: any) => p.nickname).sort()).toEqual(["관전1", "관전2"]);
+    expect(left.every((p: any) => !p.isSpectator), "참가자로 올라간다").toBe(true);
+    expect(left.filter((p: any) => p.isHost)).toHaveLength(1);
+    expect(room.state.round).toBe(0);
+    for (const p of left) { expect(p.myWord).toBe(""); expect(p.amILiar).toBe(false); }
+    void s1; void s2;
+  });
+});
+
 describe("호스트 이양", () => {
   it("★ 유예 중인 사람을 건너뛰고 접속 중인 사람에게 넘긴다", async () => {
     const { room, clients } = await inRound(5);

@@ -266,6 +266,21 @@ describe("실플레이 피드백 (2026-09-27)", () => {
   });
 });
 
+describe("코드 리뷰 반영 (2026-11-22)", () => {
+  it("점수판: 인원이 4명 미만이면 다음 라운드 대신 종료를 안내한다", () => {
+    const base = snapshot();
+    const two = { a: base.players.a!, b: base.players.b! };
+    const html = renderWith(Scoreboard, snapshot({ phase: "scoreboard", round: 1, players: two }));
+    expect(html).toContain("인원이 부족해");
+    expect(html).toContain("최종 결과 보기");
+    expect(html).not.toContain("2라운드 시작");
+
+    const full = renderWith(Scoreboard, snapshot({ phase: "scoreboard", round: 1 }));
+    expect(full).not.toContain("인원이 부족해");
+    expect(full).toContain("2라운드 시작");
+  });
+});
+
 describe("라우터와 진입 화면", () => {
   it("경로를 정확히 해석한다", async () => {
     const { parse } = await import("./router.svelte.js");
