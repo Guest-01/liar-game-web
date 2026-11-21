@@ -78,8 +78,8 @@
         {amSpectator() ? "지목 현황" : "누가 라이어일까요?"}
       </h3>
       <!-- 전원이 지목하면 토론이 곧 끝난다 — 몇 명이 남았는지가 진행 신호다 -->
-      <span class="text-xs text-gray-500 tabular-nums">
-        {#if canNominate}설명을 읽고 줄을 눌러 지목하세요 · {/if}{nominatedCount}/{voterCount}명 지목
+      <span class="text-xs text-gray-500 tabular-nums text-right">
+        {#if canNominate}<span class="hidden sm:inline">설명을 읽고 줄을 눌러 지목하세요</span><span class="hidden sm:inline mx-1.5">·</span>{/if}<span>{nominatedCount}/{voterCount}명 지목</span>
       </span>
     </div>
 

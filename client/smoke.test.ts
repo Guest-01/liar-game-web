@@ -339,6 +339,15 @@ describe("멈춤과 실수 방지 (2026-11-22)", () => {
     expect(typingMsPerChar(100) * 100).toBeLessThan(DESCRIPTION_REVEAL_MS);
   });
 
+  it("같은 안내는 떠 있는 동안 한 번만 보인다", async () => {
+    const { toast, toasts } = await import("./ui/toast.svelte.js");
+    const before = toasts.items.length;
+    toast("메시지를 너무 빨리 보내고 있습니다", "error");
+    toast("메시지를 너무 빨리 보내고 있습니다", "error");
+    toast("다른 안내", "info");
+    expect(toasts.items.length - before).toBe(2);
+  });
+
   it("채팅을 너무 빨리 보내면 클라이언트가 먼저 막고 알려준다", async () => {
     const { sendChat } = await import("./lib/connection.svelte.js");
     const { CHAT_RATE_MAX } = await import("../shared/constants.js");

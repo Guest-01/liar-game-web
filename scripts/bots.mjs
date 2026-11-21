@@ -42,6 +42,8 @@ const HELP = `
   --delay <ms>      봇의 기본 반응 지연 (기본 1200)
                     0으로 두면 사람이 화면을 볼 틈이 없다. 너무 크면 타이머를 놓친다
   --auto-start      봇이 호스트이고 인원이 차면 스스로 게임을 시작한다
+  --no-advance      호스트 봇이 결과 화면·점수판을 넘기지 않는다
+                    (호스트 무응답 60초 뒤 "누구나 넘길 수 있습니다"를 확인할 때)
   --seed <정수>     난수 고정. 같은 시드는 같은 지목·투표를 낸다
   --guess <단어>    봇이 라이어로 몰렸을 때 낼 정답 (기본: 모르는 채로 오답)
   --hint            시민 봇이 설명에 글자 수 힌트를 넣는다 (기본 꺼짐)
@@ -58,7 +60,7 @@ function parseArgs(argv) {
     url: "ws://localhost:2567", room: null, create: false, n: null,
     password: undefined, roomName: "봇 테스트", delay: 1200,
     autoStart: false, seed: null, guess: null, hint: false,
-    check: true, quiet: false,
+    check: true, quiet: false, advance: true,
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -76,6 +78,7 @@ function parseArgs(argv) {
       case "--guess": o.guess = next(); break;
       case "--hint": o.hint = true; break;
       case "--no-check": o.check = false; break;
+      case "--no-advance": o.advance = false; break;
       case "--quiet": o.quiet = true; break;
       case "-h": case "--help": console.log(HELP); process.exit(0);
       default:
@@ -306,7 +309,7 @@ async function spawn(name, roomId) {
       case "scoreboard":
       case "match-result": {
         // 사람이 호스트면 사람이 넘긴다. 봇은 자기가 호스트일 때만 진행한다
-        if (!me.isHost) return;
+        if (!me.isHost || !opts.advance) return;
         act(`next:${s.phase}:${r}`, Math.max(opts.delay * 4, 5000), "다음으로",
           () => room.send("next-round", {}));
         return;
