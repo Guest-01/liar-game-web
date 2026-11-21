@@ -85,13 +85,16 @@ liar-game-web/
 │   ├─ nicknames.ts            랜덤 닉네임 생성기        ← v1 이식
 │   ├─ protocol.ts             클라→서버 메시지 zod 스키마
 │   ├─ snapshot.ts             RoomSnapshot 타입 — 계약의 원본
-│   └─ rules.ts                순수 게임 규칙 (집계·판정·점수)
+│   ├─ rules.ts                순수 게임 규칙 (집계·판정·점수)
+│   └─ rate.ts                 슬라이딩 윈도 속도 제한 (서버 강제 · 클라 안내 공용)
 │
 ├─ server/                   ★ tsc가 컴파일 → dist/server
 │   ├─ index.ts                Express + Colyseus 부팅
 │   ├─ shell.ts                경로별 OG 메타 주입 (초대 링크는 방 이름 포함)
 │   ├─ lobby.ts                방 요약 — GET /api/rooms, /api/rooms/:id
 │   ├─ feedback.ts             POST /api/feedback
+│   ├─ limits.ts               IP별 속도 제한 (방 생성 · 비밀번호 오류)
+│   ├─ testing/                서버 테스트 공용 대기 헬퍼 (빌드 제외)
 │   └─ rooms/
 │       ├─ LiarRoom.ts         Colyseus Room — 얇은 어댑터
 │       ├─ state.ts            Schema 정의 (공개 / @view 분리)
@@ -280,8 +283,9 @@ class RoomSchema extends Schema {
   @type("uint32")  phaseRemainingMs;        // ← 절대시각 금지 (체크리스트 D6)
   @type("number")  phaseEndsAt;             // 이 페이즈의 전체 길이(ms). 0 = 무기한
   @type("boolean") isPaused;
+  @type("boolean") anyoneCanAdvance;        // 호스트 무응답 — 누구나 "다음"을 누를 수 있다
   @type("uint32")  graceRemainingMs;        // 누가 끊겼는지는 Player.isConnected로 파생
-  @type("uint8")   round;
+  @type("uint16")  round;
   @type("string")  roundCategory;           // 이번 라운드 실제 주제 — 설정값을 덮어쓰지 않는다 (A7)
   @type("uint8")   descriptionAttempts, discussionAttempts;   // 기회 상한 (최대 2)
   @type(["string"]) descriptionOrder;
@@ -314,7 +318,7 @@ class RoomSchema extends Schema {
 ```
 waiting                    대기실 (무기한)
   ↓ start-match
-word-check                 제시어 확인 (무기한, 전원 확인 시 전이)
+word-check                 제시어 확인 (상한 60s, 전원 확인 시 즉시 전이)
 order-reveal               ⟨연출⟩ 순서 추첨 2.8s
 description                한줄 설명 (설명시간/인)
 description-reveal         ⟨연출⟩ 타이핑 3.5s
@@ -324,9 +328,18 @@ final-vote                 최종 투표 (15s)
 vote-reveal                ⟨연출⟩ 개표 5s, 처형 확정 시 라이어 공개 +7s
 liar-guess                 정답 맞추기 (15s)
 round-result               라운드 결과 (무기한, 호스트가 진행)
-scoreboard                 점수판 (무기한, 호스트가 다음 라운드 시작)
+scoreboard                 점수판 (무기한, 호스트가 다음 라운드 시작 또는 매치 종료)
 match-result               최종 순위 (무기한) → waiting
 ```
+
+**멈춤 방지 (2026-11-22)**: 사람의 입력만 기다리는 페이즈에는 전부 탈출구가 있다.
+`word-check`는 상한이 있고, 호스트가 넘겨야 하는 세 페이즈(`HOST_GATED_PHASES`)는
+`HOST_IDLE_MS` 뒤 `anyoneCanAdvance`가 열려 참가자 누구나 넘길 수 있다. 후자는 페이즈
+타이머와 별개의 지연이다 — 화면에 카운트다운을 띄우지 않고, 자동으로 넘어가지도 않는다.
+
+**설명 순서와 이탈**: `descriptionOrder`와 `currentDescriberIndex`는
+`pruneDescriptionOrder()` 한 곳에서, **어느 페이즈에서 누가 나가든** 함께 맞춘다.
+인덱스를 두고 배열만 줄이면 차례가 건너뛴다 (체크리스트 A3).
 
 **연출이 페이즈인 이유**: v1은 서버가 `setTimeout(3500)`으로 대기하는 동안
 "상태는 이미 다음 단계인데 통지는 안 간" 유령 구간이 있었다. 그 사이 재접속하면 화면이 깨졌다.
@@ -449,9 +462,10 @@ Colyseus `onMessage`로 받되, 핸들러 진입 즉시 **zod로 런타임 검�
 | 메시지 | 권한 | 허용 페이즈 |
 |---|---|---|
 | `set-settings` | 호스트 | waiting |
-| `kick` | 호스트 | waiting |
+| `kick` | 호스트 | waiting (라운드 중에는 관전자만) |
 | `start-match` | 호스트 | waiting |
-| `next-round` | 호스트 | scoreboard |
+| `next-round` | 호스트 (60초 무응답이면 참가자 누구나) | round-result · scoreboard · match-result |
+| `end-match` | 호스트 | scoreboard |
 | `skip-wait` | 호스트 | 일시정지 중 |
 | `check-word` | 플레이어 | word-check |
 | `submit-description` | 현재 차례 | description |
