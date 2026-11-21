@@ -1,6 +1,6 @@
 import {
   DESCRIPTION_REVEAL_MS, FINAL_VOTE_MS, LIAR_GUESS_MS, LIAR_REVEAL_MS,
-  ORDER_REVEAL_MS, VOTE_REVEAL_MS,
+  ORDER_REVEAL_MS, VOTE_REVEAL_MS, WORD_CHECK_MS,
 } from "../../shared/constants.js";
 import type { MessageType } from "../../shared/protocol.js";
 import type { Phase } from "../../shared/types.js";
@@ -35,8 +35,9 @@ export const PHASES: Record<Phase, PhaseDef> = {
     accepts: only("set-settings", "start-match"),
   },
   "word-check": {
-    // 무기한 — 전원이 확인하면 전이한다. 시간 제한 없음 (REQUIREMENTS §1.4 ①)
-    duration: null,
+    // 전원이 확인하면 바로 전이한다. 상한을 둔다 — 무기한이면 탭만 열어 둔 한 명이
+    // 방 전체를 묶고, 라운드 중에는 강퇴도 안 돼서 풀 방법이 없다 (REQUIREMENTS §1.4 ①)
+    duration: () => WORD_CHECK_MS,
     accepts: only("check-word"),
   },
   "order-reveal": {

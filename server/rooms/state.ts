@@ -51,6 +51,8 @@ export class RoomSchema extends Schema {
   @type("uint32")  phaseRemainingMs = 0;
   @type("number")  phaseEndsAt = 0;
   @type("boolean") isPaused = false;
+  /** 호스트가 응답이 없어 누구나 "다음"을 누를 수 있는가 (결과 화면·점수판) */
+  @type("boolean") anyoneCanAdvance = false;
   // 유예가 끝나기까지 남은 시간. 누가 끊겼는지는 Player.isConnected로 파생한다
   // (중복 상태를 두지 않는다).
   @type("uint32")  graceRemainingMs = 0;

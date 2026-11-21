@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { game, isHost, nicknameOf, send } from "../lib/connection.svelte.js";
+  import { game, nicknameOf } from "../lib/connection.svelte.js";
+  import NextButton from "./NextButton.svelte";
   import PartyPopper from "@lucide/svelte/icons/party-popper";
   import Drama from "@lucide/svelte/icons/drama";
   import CircleSlash from "@lucide/svelte/icons/circle-slash";
@@ -47,10 +48,5 @@
     {/if}
   </div>
 
-  {#if isHost()}
-    <button onclick={() => send("next-round")}
-            class="px-8 py-4 bg-gradient-to-r from-primary to-secondary rounded-xl font-bold">점수판 보기</button>
-  {:else}
-    <p class="text-gray-400">호스트가 넘기기를 기다리는 중…</p>
-  {/if}
+  <NextButton label="점수판 보기" waiting="호스트가 넘기기를 기다리는 중…" />
 </div>

@@ -54,6 +54,8 @@ export type RoomSnapshot = {
   phaseRemainingMs: number; // 상대 시간. 절대 시각을 보내지 않는다 (체크리스트 D6)
   phaseEndsAt: number;      // 0 = 무기한
   isPaused: boolean;
+  /** 호스트가 응답이 없어 누구나 "다음"을 누를 수 있는가 */
+  anyoneCanAdvance: boolean;
   graceRemainingMs: number;
   round: number;
   /** 이번 라운드의 실제 주제 ("" = 라운드 전). 설정값 `category`는 "랜덤"일 수 있다 */

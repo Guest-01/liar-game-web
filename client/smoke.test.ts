@@ -281,6 +281,63 @@ describe("코드 리뷰 반영 (2026-11-22)", () => {
   });
 });
 
+describe("멈춤과 실수 방지 (2026-11-22)", () => {
+  it("제시어 확인 화면에 남은 시간이 보인다", () => {
+    const html = renderWith(WordCheck, snapshot({ phase: "word-check", phaseEndsAt: 60_000 }), { remainingMs: 45_000 });
+    expect(html).toContain("0:45");
+  });
+
+  it("호스트가 아니면 처음에는 기다리고, 서버가 열면 누구나 넘길 수 있다", () => {
+    const result = { phase: "round-result" as const, roundWinner: "citizen" as const,
+      roundEndReason: "liar-executed-wrong-guess" as const, revealedLiarId: "d", revealedCitizenWord: "김치찌개" };
+
+    const waiting = renderWith(RoundResult, snapshot(result), { me: "b" });
+    expect(waiting).toContain("호스트가 넘기기를 기다리는 중");
+    expect(waiting).not.toContain("<button");
+
+    const opened = renderWith(RoundResult, snapshot({ ...result, anyoneCanAdvance: true }), { me: "b" });
+    expect(opened).toContain("누구나 넘길 수 있습니다");
+    expect(opened).toContain("점수판 보기");
+
+    // 호스트에게는 안내 없이 버튼만
+    const hostView = renderWith(RoundResult, snapshot({ ...result, anyoneCanAdvance: true }), { me: "a" });
+    expect(hostView).toContain("점수판 보기");
+    expect(hostView).not.toContain("누구나 넘길 수 있습니다");
+  });
+
+  it("열려 있어도 관전자에게는 버튼을 주지 않는다", () => {
+    const base = snapshot();
+    const html = renderWith(Scoreboard, snapshot({
+      phase: "scoreboard", round: 1, anyoneCanAdvance: true,
+      players: { ...base.players, e: player("e", "관전자", { isSpectator: true }) },
+    }), { me: "e" });
+    expect(html).not.toContain("<button");
+    expect(html).toContain("기다리는 중");
+  });
+
+  it("★ 뒤로가기 가드가 막으면 화면과 주소가 그대로다", async () => {
+    const { navigate, route, setLeaveGuard } = await import("./router.svelte.js");
+    navigate("/room/AbC-123");
+    let asked = 0;
+    setLeaveGuard(() => { asked += 1; return false; });
+
+    // 브라우저가 뒤로 간 상황: 주소가 먼저 바뀌고 popstate가 온다
+    history.replaceState({}, "", "/");
+    dispatchEvent(new PopStateEvent("popstate"));
+    expect(asked).toBe(1);
+    expect(route.current).toEqual({ name: "room", roomId: "AbC-123" });
+    expect(location.pathname, "주소도 방으로 되돌린다").toBe("/room/AbC-123");
+
+    // 가드가 허락하면 평소대로 이동한다
+    setLeaveGuard(() => true);
+    history.replaceState({}, "", "/");
+    dispatchEvent(new PopStateEvent("popstate"));
+    expect(route.current).toEqual({ name: "lobby" });
+
+    setLeaveGuard(null);
+  });
+});
+
 describe("라우터와 진입 화면", () => {
   it("경로를 정확히 해석한다", async () => {
     const { parse } = await import("./router.svelte.js");

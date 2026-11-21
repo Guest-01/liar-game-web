@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { game, isHost, playerList, send } from "../lib/connection.svelte.js";
+  import { game, playerList } from "../lib/connection.svelte.js";
+  import NextButton from "./NextButton.svelte";
   import { rank } from "../../shared/rules.js";
   import Feedback from "../ui/Feedback.svelte";
   import Trophy from "@lucide/svelte/icons/trophy";
@@ -43,14 +44,7 @@
     {/each}
   </ol>
 
-  {#if isHost()}
-    <button onclick={() => send("next-round")}
-            class="px-8 py-4 bg-gray-700 hover:bg-gray-600 rounded-xl font-bold">
-      대기실로 돌아가기
-    </button>
-  {:else}
-    <p class="text-gray-400">호스트가 대기실로 돌아가기를 기다리는 중…</p>
-  {/if}
+  <NextButton label="대기실로 돌아가기" waiting="호스트가 대기실로 돌아가기를 기다리는 중…" plain />
 
   <div class="pt-4"><Feedback roomId={game.room?.roomId ?? ""} /></div>
 </div>

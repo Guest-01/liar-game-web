@@ -21,6 +21,15 @@ export const LIAR_GUESS_MS = 15_000;
 // 전원 지목 완료 후 조기 종료까지
 export const ALL_NOMINATED_GRACE_MS = 5_000;
 
+// ── 멈춤 방지 (2026-11-22) ───────────────────────────
+// 한 사람이 자리를 비워도 방 전체가 묶이지 않게 모든 대기에 상한을 둔다.
+
+/** 제시어 확인 상한. 지나면 남은 사람을 자동으로 확인 처리하고 설명으로 넘어간다 */
+export const WORD_CHECK_MS = 60_000;
+
+/** 결과 화면·점수판에서 호스트가 이 시간 동안 넘기지 않으면 **누구나** 넘길 수 있다 */
+export const HOST_IDLE_MS = 60_000;
+
 // ── 연출 (REQUIREMENTS §F9) ──────────────────────────
 // 연출은 부가가 아니라 기능이다. 서버는 페이즈와 남은 시간만 주고
 // 타임라인은 클라이언트가 소유한다.
@@ -68,6 +77,12 @@ export const PASSWORD_MAX = 20;
 export const DESCRIPTION_MAX = 100;
 export const CHAT_MAX = 200;
 export const GUESS_MAX = 50;
+
+/**
+ * 강퇴 close code. 정상 퇴장(4000)과 구분해 클라이언트가 안내를 띄운다.
+ * 4000~4999는 앱이 정하는 범위이고 Colyseus는 4000~4010대를 쓴다.
+ */
+export const CLOSE_KICKED = 4100;
 
 // 지목 시 "한줄 설명 다시하기"를 선택하기 위한 특수 ID
 export const REDO_TARGET = "__REDO__";

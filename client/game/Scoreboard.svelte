@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { game, isHost, playerList, send } from "../lib/connection.svelte.js";
+  import { game, playerList } from "../lib/connection.svelte.js";
+  import NextButton from "./NextButton.svelte";
   import { SCORE_RULES, canStartMatch, explainRoundDelta, isMatchOver, rank } from "../../shared/rules.js";
   import { MIN_PLAYERS } from "../../shared/constants.js";
 
@@ -82,13 +83,6 @@
   {/if}
 
   <div class="text-center">
-    {#if isHost()}
-      <button onclick={() => send("next-round")}
-              class="px-8 py-4 bg-gradient-to-r from-primary to-secondary rounded-xl font-bold">
-        {label}
-      </button>
-    {:else}
-      <p class="text-gray-400">호스트가 다음으로 넘기기를 기다리는 중…</p>
-    {/if}
+    <NextButton {label} waiting="호스트가 다음으로 넘기기를 기다리는 중…" />
   </div>
 </div>

@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { game, isAttachedTo, joinRoom, leave } from "../lib/connection.svelte.js";
+  import { amSpectator, game, isAttachedTo, joinRoom, leave } from "../lib/connection.svelte.js";
   import {
     clearPassword, getNickname, isFirstVisit, isValidNickname, loadReconnectToken, setNickname, takePassword,
   } from "../lib/session.js";
   import { generateRandomNickname } from "../../shared/nicknames.js";
   import type { LobbyRoom } from "../../shared/snapshot.js";
   import JoinGate from "../ui/JoinGate.svelte";
-  import { navigate } from "../router.svelte.js";
+  import { navigate, setLeaveGuard } from "../router.svelte.js";
   import { toast } from "../ui/toast.svelte.js";
   import { IN_ROUND_PHASES } from "../../shared/types.js";
   import { MediaQuery } from "svelte/reactivity";
@@ -145,10 +145,26 @@
     const onOnline = () => { void retry(); };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("online", onOnline);
+    // 라운드 중 뒤로가기는 "나가기" 버튼과 똑같이 한 번 확인한다. 가드 안에서 읽는
+    // 상태는 호출 시점에 읽히므로 이 effect의 의존성이 되지 않는다.
+    setLeaveGuard(() => {
+      if (!leavingCostsRound()) return true;
+      confirmLeave = true;
+      return false;
+    });
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", onOnline);
+      setLeaveGuard(null);
     };
+  });
+
+  // 호스트가 내보냈다 — 안내하고 로비로 보낸다.
+  $effect(() => {
+    if (!game.kicked) return;
+    game.kicked = false;
+    toast("호스트가 방에서 내보냈습니다", "error");
+    navigate("/", true);
   });
 
   const s = $derived(game.snapshot);
@@ -159,9 +175,11 @@
 
   // 라운드 중 "나가기"는 정상 퇴장이라 토큰까지 버린다. 폰에서 잘못 누르면 그 자리에서
   // 이탈 확정이고, 라이어였다면 라운드가 무효가 된다. 라운드 중에만 한 번 확인한다.
+  // 관전자는 나가도 라운드에 영향이 없으므로 묻지 않는다.
   let confirmLeave = $state(false);
+  const leavingCostsRound = () => !!game.room && IN_ROUND_PHASES.has(phase) && !amSpectator();
   async function exit() {
-    if (IN_ROUND_PHASES.has(phase) && !confirmLeave) { confirmLeave = true; return; }
+    if (leavingCostsRound() && !confirmLeave) { confirmLeave = true; return; }
     confirmLeave = false;
     await leave();
     navigate("/");

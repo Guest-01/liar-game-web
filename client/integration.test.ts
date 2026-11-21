@@ -282,3 +282,44 @@ describe("초대 링크로 들어오기", () => {
     await owner.leave();
   });
 });
+
+/**
+ * 강퇴. 예전에는 정상 퇴장 코드(4000)로 닫아서, 강퇴당한 사람은 연결 상태가 "정상"인
+ * 채로 옛 화면이 그대로 남았다 — 안내도 없이 살아 있는 것처럼 보이는 멈춘 화면.
+ */
+describe("강퇴당했을 때", () => {
+  it("★ 안내를 띄우고 로비로 보낸다", async () => {
+    await leave();
+    const { Client } = await import("@colyseus/sdk");
+    const { route, navigate } = await import("./router.svelte.js");
+    const { toasts } = await import("./ui/toast.svelte.js");
+    const owner = await new Client(`ws://localhost:${PORT}`)
+      .create("liar", { nickname: "주인", roomName: "강퇴방", isPublic: true });
+    localStorage.setItem("nickname", "손님");
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) =>
+      String(input).includes("/api/rooms/")
+        ? Response.json({ room: { roomId: owner.roomId, name: "강퇴방", isPublic: true, playerCount: 1,
+            maxPlayers: 10, gameMode: "normal", category: "랜덤", inProgress: false, canSpectate: false } })
+        : Response.json({ categories: [] }));
+
+    navigate(`/room/${owner.roomId}`);
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const app = mount(Room, { target: host, props: { roomId: owner.roomId } });
+    await wait(500);
+    flushSync();
+    expect(game.room, "입장했다").not.toBeNull();
+
+    owner.send("kick", { targetId: game.mySessionId });
+    await wait(500);
+    flushSync();
+
+    expect(game.snapshot, "옛 화면을 남기지 않는다").toBeNull();
+    expect(route.current.name, "로비로 보낸다").toBe("lobby");
+    expect(toasts.items.some((t) => t.text.includes("내보냈습니다"))).toBe(true);
+    expect(game.kicked, "한 번 알린 뒤 내린다").toBe(false);
+
+    unmount(app); host.remove(); vi.unstubAllGlobals();
+    await owner.leave();
+  });
+});

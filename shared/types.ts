@@ -35,6 +35,14 @@ export const FX_PHASES: ReadonlySet<Phase> = new Set<Phase>([
   "order-reveal", "description-reveal", "vote-reveal",
 ]);
 
+/**
+ * 호스트가 "다음"을 눌러야 넘어가는 페이즈. 자동으로 넘기지는 않지만(쉬는 시간),
+ * 호스트가 HOST_IDLE_MS 동안 응답이 없으면 누구나 넘길 수 있게 연다.
+ */
+export const HOST_GATED_PHASES: ReadonlySet<Phase> = new Set<Phase>([
+  "round-result", "scoreboard", "match-result",
+]);
+
 /** 제시어와 라이어 정체가 전원에게 공개되는 페이즈 */
 export const REVEAL_PHASES: ReadonlySet<Phase> = new Set<Phase>([
   "round-result", "scoreboard", "match-result",

@@ -2,6 +2,7 @@ import { Client, type Room } from "@colyseus/sdk";
 import type { RoomSnapshot } from "../../shared/snapshot.js";
 import type { MessageType } from "../../shared/protocol.js";
 import { clearReconnectToken, loadReconnectToken, saveReconnectToken } from "./session.js";
+import { CLOSE_KICKED } from "../../shared/constants.js";
 
 /**
  * Colyseus 상태를 Svelte 반응성에 연결한다.
@@ -51,9 +52,11 @@ export const game = $state<{
   remainingMs: number;
   /** 재접속 유예 남은 시간(ms). 같은 방식으로 센다. */
   graceMs: number;
+  /** 호스트가 내보냈다. 방 화면이 안내를 띄우고 로비로 보낸 뒤 내린다. */
+  kicked: boolean;
 }>({
   room: null, snapshot: null, mySessionId: "", error: "", connecting: false,
-  connection: "connected", remainingMs: 0, graceMs: 0,
+  connection: "connected", remainingMs: 0, graceMs: 0, kicked: false,
 });
 
 let ticker: ReturnType<typeof setInterval> | null = null;
@@ -104,7 +107,14 @@ function attach(room: Room): void {
     stopGraceCountdown();
     attachedRoomId = null;
     game.room = null;
-    if (code === 4000) {
+    if (code === CLOSE_KICKED) {
+      // 호스트가 내보냈다. 스냅샷을 남겨 두면 안내도 없이 살아 있는 것처럼 보이는
+      // 멈춘 화면이 된다 (정상 퇴장 코드로 닫던 시절의 결함). 비우고 알린다.
+      clearReconnectToken(room.roomId);
+      game.snapshot = null;
+      game.connection = "connected";
+      game.kicked = true;
+    } else if (code === 4000) {
       // 정상 퇴장 — 토큰을 버린다.
       clearReconnectToken(room.roomId);
       game.connection = "connected";

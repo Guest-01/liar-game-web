@@ -4,9 +4,9 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 
 import {
-  ALL_NOMINATED_GRACE_MS, CHAT_HISTORY, DEFAULT_DEFENSE_TIME, DEFAULT_DESCRIPTION_TIME,
-  DEFAULT_DISCUSSION_TIME, DEFAULT_ROUND_COUNT, MAX_PLAYERS, MIN_PLAYERS,
-  RECONNECT_GRACE_SEC, REDO_TARGET,
+  ALL_NOMINATED_GRACE_MS, CHAT_HISTORY, CLOSE_KICKED, DEFAULT_DEFENSE_TIME,
+  DEFAULT_DESCRIPTION_TIME, DEFAULT_DISCUSSION_TIME, DEFAULT_ROUND_COUNT, HOST_IDLE_MS,
+  MAX_PLAYERS, MIN_PLAYERS, RECONNECT_GRACE_SEC, REDO_TARGET,
 } from "../../shared/constants.js";
 import { MESSAGE_SCHEMAS, type MessageType, CreateOptions, JoinOptions } from "../../shared/protocol.js";
 import {
@@ -14,7 +14,9 @@ import {
   isGuessCorrect, isMatchOver, isValidCategory, makeDescriptionOrder, pickLiar, pickWords,
   resolveCategory, scoreRound, tallyFinalVote, tallyNominations, wordFor,
 } from "../../shared/rules.js";
-import { FX_PHASES, IN_ROUND_PHASES, type GameMode, type Phase } from "../../shared/types.js";
+import {
+  FX_PHASES, HOST_GATED_PHASES, IN_ROUND_PHASES, type GameMode, type Phase,
+} from "../../shared/types.js";
 import { logger } from "../logger.js";
 import { assignSecrets, clearSecrets, syncViews } from "./projection.js";
 import { PHASES, phaseAccepts, phaseDuration } from "./phases.js";
@@ -46,6 +48,10 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
    * 게임 규칙에는 영향이 없다 — 연출은 보여주기 위한 시간이다.
    */
   protected fxScale = 1;
+
+  /** 호스트 무응답 판정 시간. 테스트에서 줄일 수 있도록 인스턴스 속성으로 둔다. */
+  protected hostIdleMs: number = HOST_IDLE_MS;
+  private idleTimer?: { clear(): void };
 
   /** 직전 라운드가 무효였는가. 무효면 라운드 수를 소모하지 않는다 (REQUIREMENTS §1.7). */
   private lastRoundVoided = false;
@@ -130,14 +136,16 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
     // ⚠️ 0.17에서 두 번째 인자는 boolean(consented)이 아니라 close code다.
     //    4000이 정상 퇴장. `if (consented)`로 쓰면 컴파일은 되고 재접속이 영영 안 된다.
     //    (체크리스트 G1)
-    const consented = code === 4000;
+    //    강퇴(CLOSE_KICKED)도 유예 없이 즉시 이탈이다 — 유예를 주면 다시 들어온다.
+    const kicked = code === CLOSE_KICKED;
+    const consented = code === 4000 || kicked;
     const p = this.state.players.get(client.sessionId);
     if (!p) return;
 
     // 관전자는 게임 진행에 필요하지 않으므로 유예를 주지 않는다.
     // 관전자 때문에 게임이 멈추면 안 된다.
     if (consented || p.isSpectator) {
-      this.system(`${p.nickname}님이 나갔습니다`);
+      this.system(kicked ? `${p.nickname}님이 강퇴되었습니다` : `${p.nickname}님이 나갔습니다`);
       this.confirmDeparture(client.sessionId);
       return;
     }
@@ -369,7 +377,8 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
         this.liarGuess(player, (data as { text: string }).text);
         break;
       case "next-round":
-        if (hostOnly()) this.advanceMatch();
+        // 호스트가 HOST_IDLE_MS 동안 넘기지 않았으면 누구나 넘길 수 있다
+        if (hostOnly() || this.state.anyoneCanAdvance) this.advanceMatch();
         break;
       case "skip-wait":
         if (hostOnly()) this.skipWait();
@@ -383,6 +392,9 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
 
   private enterPhase(next: Phase): void {
     this.timer.clear();
+    this.idleTimer?.clear();
+    this.idleTimer = undefined;
+    this.state.anyoneCanAdvance = false;
     this.state.phase = next;
     this.onEnter(next);
 
@@ -398,6 +410,18 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
       this.clock.setTimeout(() => this.onTimeout(next), 1);
     } else {
       this.state.phaseEndsAt = 0;
+    }
+
+    // 호스트가 넘겨야 하는 화면: 자동으로 넘기지는 않지만(쉬는 시간), 호스트가
+    // 자리를 비우면 방 전체가 멈추므로 일정 시간 뒤 누구나 넘길 수 있게 연다.
+    // 페이즈 타이머와 별개다 — 화면에 카운트다운을 띄우지 않는다.
+    if (HOST_GATED_PHASES.has(next)) {
+      this.idleTimer = this.clock.setTimeout(() => {
+        if (this.state.phase !== next) return;
+        this.state.anyoneCanAdvance = true;
+        this.system("호스트가 응답이 없어 누구나 다음으로 넘길 수 있습니다");
+        this.refresh();
+      }, this.hostIdleMs);
     }
 
     this.refresh();
@@ -426,6 +450,7 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
     if (this.state.phase !== phase) return;   // 이미 다른 곳으로 전이됨
 
     switch (phase) {
+      case "word-check":        return this.finishWordCheck();
       case "order-reveal":      return this.enterPhase("description");
       case "description":       return this.autoSubmitDescription();
       case "description-reveal": return this.advanceDescriber();
@@ -502,12 +527,19 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
   private checkWord(player: PlayerSchema): void {
     if (player.hasCheckedWord) return;
     player.hasCheckedWord = true;
-    if (this.players().every((p) => p.hasCheckedWord)) {
-      this.state.descriptionAttempts = 1;
-      this.beginDescriptionRound(false);
-    } else {
-      this.refresh();
-    }
+    if (this.players().every((p) => p.hasCheckedWord)) this.finishWordCheck();
+    else this.refresh();
+  }
+
+  /**
+   * 제시어 확인을 마치고 설명으로 넘어간다. 전원 확인 또는 제한시간 만료 시.
+   * 만료로 왔다면 누르지 않은 사람도 확인한 것으로 친다 — 제시어는 헤더의
+   * "제시어 보기"로 언제든 볼 수 있다.
+   */
+  private finishWordCheck(): void {
+    for (const p of this.players()) p.hasCheckedWord = true;
+    this.state.descriptionAttempts = 1;
+    this.beginDescriptionRound(false);
   }
 
   private currentDescriberId(): string | undefined {
@@ -793,15 +825,12 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
    *
    * "전원 완료" 조건은 메시지가 올 때만 평가된다. 마지막 미완료자가 나가면
    * 남은 전원은 이미 완료했는데 아무 메시지도 오지 않아 영원히 멈춘다.
-   * 타이머가 있는 페이즈는 만료로 복구되지만 **제시어 확인은 무기한**이다.
+   * 타이머가 있는 페이즈는 만료로 복구되지만 그때까지 기다릴 이유가 없다.
    */
   private reconcileAfterLeave(describerLeft: boolean): void {
     switch (this.state.phase) {
       case "word-check":
-        if (this.players().every((p) => p.hasCheckedWord)) {
-          this.state.descriptionAttempts = 1;
-          this.beginDescriptionRound(false);
-        }
+        if (this.players().every((p) => p.hasCheckedWord)) this.finishWordCheck();
         return;
 
       case "description":
@@ -853,7 +882,9 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
     // onLeave의 catch 분기가 이탈 확정을 처리한다.
     const waiting = this.waiting.get(targetId);
     if (waiting) { waiting.reject(); return; }
-    this.clients.find((c) => c.sessionId === targetId)?.leave(4000);
+    // 정상 퇴장(4000)과 다른 코드로 닫는다 — 클라이언트가 "내보내졌다"는 것을 알아야 한다.
+    // 4000으로 닫으면 안내 없이 멈춘 화면만 남았다.
+    this.clients.find((c) => c.sessionId === targetId)?.leave(CLOSE_KICKED);
   }
 
   /**
