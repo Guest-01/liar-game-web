@@ -55,7 +55,23 @@ beforeAll(async () => {
 afterAll(async () => { await colyseus.shutdown(); });
 beforeEach(async () => { await colyseus.cleanup(); });
 
+/**
+ * 바이트 검색이 오탐하지 않는 라운드를 만든다.
+ *
+ * 단어 목록에는 한쪽이 다른 쪽에 포함되는 쌍이 있다 ("고래" ⊂ "돌고래", "초밥" ⊂
+ * "유부초밥" 등 8쌍). 그런 쌍이 뽑히면 라이어의 바이트에서 시민 단어가 "발견"되어
+ * 유출이 아닌데도 실패한다 (약 0.15%, 2026-11-22 실제 발생). 겹치는 쌍이면 다시 뽑는다.
+ */
 async function setupRound(gameMode: "normal" | "fool") {
+  for (;;) {
+    const r = await setupRoundOnce(gameMode);
+    const { citizenWord: c, liarWord: l } = r.secret;
+    if (!c.includes(l) && !l.includes(c)) return r;
+    await colyseus.cleanup();
+  }
+}
+
+async function setupRoundOnce(gameMode: "normal" | "fool") {
   const room = await colyseus.createRoom("liar", {
     nickname: "p1", roomName: "테스트방", isPublic: true,
   });
