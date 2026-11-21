@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { game, playerList } from "../lib/connection.svelte.js";
+  import { game, isHost, playerList, send } from "../lib/connection.svelte.js";
   import NextButton from "./NextButton.svelte";
   import { SCORE_RULES, canStartMatch, explainRoundDelta, isMatchOver, rank } from "../../shared/rules.js";
   import { MIN_PLAYERS } from "../../shared/constants.js";
@@ -84,5 +84,14 @@
 
   <div class="text-center">
     <NextButton {label} waiting="호스트가 다음으로 넘기기를 기다리는 중…" />
+    <!-- 무제한 매치는 끝나는 라운드가 없다. 호스트가 여기서 끝내야 최종 순위로 간다 -->
+    {#if isHost() && s.totalRounds === 0 && !short}
+      <div class="mt-3">
+        <button onclick={() => send("end-match")}
+                class="px-4 py-2 text-sm text-gray-300 bg-gray-700 hover:bg-gray-600 rounded-lg">
+          여기서 매치 끝내기
+        </button>
+      </div>
+    {/if}
   </div>
 </div>

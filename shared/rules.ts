@@ -4,6 +4,7 @@
 import { categories } from "./words.js";
 import { pick, shuffle, type Rng, defaultRng } from "./random.js";
 import {
+  DESCRIPTION_REVEAL_MS,
   MAX_DESCRIPTION_ATTEMPTS,
   MAX_DISCUSSION_ATTEMPTS,
   MIN_PLAYERS,
@@ -11,6 +12,7 @@ import {
   SCORE_CITIZEN_WIN,
   SCORE_CORRECT_NOMINATION,
   SCORE_LIAR_WIN,
+  TYPING_MS_PER_CHAR,
 } from "./constants.js";
 import type { GameMode, Phase, RoundEndReason, RoundWinner } from "./types.js";
 
@@ -40,13 +42,33 @@ export function resolveCategory(name: string, rng: Rng = defaultRng): string {
 export function pickWords(
   categoryName: string,
   rng: Rng = defaultRng,
+  /** 이번 매치에서 이미 쓴 단어. 남은 단어가 2개 미만이면 무시하고 전체에서 뽑는다 */
+  exclude: ReadonlySet<string> = new Set(),
 ): { citizen: string; liar: string } {
   const category = categories.find((c) => c.name === categoryName);
   if (!category || category.words.length < 2) {
     throw new Error(`단어를 뽑을 수 없는 카테고리: ${categoryName}`);
   }
-  const [citizen, liar] = shuffle(category.words, rng);
+  const fresh = category.words.filter((w) => !exclude.has(w));
+  const [citizen, liar] = shuffle(fresh.length >= 2 ? fresh : category.words, rng);
   return { citizen: citizen!, liar: liar! };
+}
+
+/** 카테고리의 단어 목록. 없는 카테고리면 빈 배열. */
+export function wordsOf(categoryName: string): readonly string[] {
+  return categories.find((c) => c.name === categoryName)?.words ?? [];
+}
+
+/**
+ * 한줄 설명 타이핑 연출의 글자당 간격(ms).
+ *
+ * 연출 시간(DESCRIPTION_REVEAL_MS)은 고정인데 글자당 간격도 고정이면, 긴 설명은
+ * 다 찍기 전에 페이즈가 넘어가 문장이 갑자기 통째로 나타난다 (100자 × 100ms = 10초).
+ * 끝에 읽을 틈(0.7초)을 남기고 그 안에 다 찍히도록 간격을 줄인다.
+ */
+export function typingMsPerChar(length: number): number {
+  if (length <= 0) return TYPING_MS_PER_CHAR;
+  return Math.max(10, Math.min(TYPING_MS_PER_CHAR, Math.floor((DESCRIPTION_REVEAL_MS - 700) / length)));
 }
 
 /**

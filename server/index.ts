@@ -43,6 +43,11 @@ app.set("trust proxy", 1);
 app.use(express.json({ limit: "16kb" }));
 
 // ── API ──────────────────────────────────────────────
+// 컨테이너 헬스체크용 (Dockerfile HEALTHCHECK). SPA 셸 캐치올보다 먼저 등록한다.
+app.get("/healthz", (_req, res) => {
+  res.json({ ok: true, version: VERSION });
+});
+
 app.get("/api/config", (_req, res) => {
   res.json({ feedbackEnabled: isFeedbackEnabled() });
 });

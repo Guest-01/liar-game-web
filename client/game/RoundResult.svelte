@@ -13,6 +13,7 @@
     "liar-executed-right-guess": "라이어가 제시어를 맞춰 역전했습니다",
     "citizen-executed": "시민을 처형했습니다",
     "chances-exhausted": "기회를 모두 소진했습니다",
+    "liar-left": "라이어가 게임을 떠났습니다",
     "voided": "라운드가 무효 처리되었습니다",
   };
 </script>

@@ -56,7 +56,7 @@ export class RoomSchema extends Schema {
   // 유예가 끝나기까지 남은 시간. 누가 끊겼는지는 Player.isConnected로 파생한다
   // (중복 상태를 두지 않는다).
   @type("uint32")  graceRemainingMs = 0;
-  @type("uint8")   round = 0;
+  @type("uint16")  round = 0;          // 무제한 매치가 255라운드에서 넘치지 않게
   /**
    * 이번 라운드의 실제 주제. 전원 공개다 (REQUIREMENTS §1.2).
    * 설정값 `category`와 따로 둔다 — "랜덤"은 **매 라운드** 새로 뽑아야 하는데

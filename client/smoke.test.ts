@@ -315,6 +315,30 @@ describe("멈춤과 실수 방지 (2026-11-22)", () => {
     expect(html).toContain("기다리는 중");
   });
 
+  it("무제한 매치의 점수판에는 호스트에게만 끝내기 버튼이 있다", () => {
+    const unlimited = { phase: "scoreboard" as const, round: 2, totalRounds: 0 };
+    expect(renderWith(Scoreboard, snapshot(unlimited), { me: "a" })).toContain("여기서 매치 끝내기");
+    expect(renderWith(Scoreboard, snapshot(unlimited), { me: "b" })).not.toContain("여기서 매치 끝내기");
+    // 판수가 정해진 매치에는 없다 (끝나는 라운드가 있다)
+    expect(renderWith(Scoreboard, snapshot({ ...unlimited, totalRounds: 3 }), { me: "a" }))
+      .not.toContain("여기서 매치 끝내기");
+  });
+
+  it("라이어가 떠나 끝난 라운드는 사실대로 설명한다", () => {
+    const html = renderWith(RoundResult, snapshot({
+      phase: "round-result", roundWinner: "citizen", roundEndReason: "liar-left",
+      revealedLiarId: "d", revealedCitizenWord: "김치찌개",
+    }));
+    expect(html).toContain("라이어가 게임을 떠났습니다");
+    expect(html).not.toContain("정답도 막았습니다");
+  });
+
+  it("긴 설명도 타이핑 연출이 연출 시간 안에 끝나는 간격을 쓴다", async () => {
+    const { typingMsPerChar } = await import("../shared/rules.js");
+    const { DESCRIPTION_REVEAL_MS } = await import("../shared/constants.js");
+    expect(typingMsPerChar(100) * 100).toBeLessThan(DESCRIPTION_REVEAL_MS);
+  });
+
   it("채팅을 너무 빨리 보내면 클라이언트가 먼저 막고 알려준다", async () => {
     const { sendChat } = await import("./lib/connection.svelte.js");
     const { CHAT_RATE_MAX } = await import("../shared/constants.js");

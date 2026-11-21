@@ -56,4 +56,5 @@ export type RoundEndReason =
   | "liar-executed-right-guess"   // 라이어 역전승
   | "citizen-executed"            // 라이어 승
   | "chances-exhausted"           // 라이어 승 (D8)
+  | "liar-left"                   // 시민 승 — 피고가 정해진 뒤 라이어가 나갔다 (D2)
   | "voided";                     // 무효 (이탈 등) — 점수 변동 없음

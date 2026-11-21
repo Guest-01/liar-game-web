@@ -81,7 +81,7 @@ export const PHASES: Record<Phase, PhaseDef> = {
     accepts: only("next-round"),
   },
   // M4
-  "scoreboard":   { duration: null, accepts: only("next-round") },
+  "scoreboard":   { duration: null, accepts: only("next-round", "end-match") },
   "match-result": { duration: null, accepts: only("next-round") },
 };
 

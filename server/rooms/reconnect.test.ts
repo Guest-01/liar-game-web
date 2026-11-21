@@ -286,5 +286,26 @@ describe("라이어 이탈 단계별 차등 (D2 / 체크리스트 F6)", () => {
 
     expect(room.state.phase).toBe("round-result");
     expect(room.state.roundWinner).toBe("citizen");
+    expect(room.state.roundEndReason).toBe("liar-left");
+  });
+
+  it("피고가 다른 사람이어도 피고 확정 뒤 라이어가 나가면 시민 승 — 문구는 사실대로", async () => {
+    const { room, clients } = await inRound();
+    for (const c of clients) c.send("check-word", {});
+    await room.waitForNextPatch(); await room.waitForNextPatch();
+
+    const liarId = room.secret.liarId;
+    const citizen = clients.find((c) => c.sessionId !== liarId)!;
+    room.state.defendantId = citizen.sessionId;        // 엉뚱한 사람이 피고
+    room.enterPhase("defense");
+    await room.waitForNextPatch();
+
+    await drop(clients.find((c) => c.sessionId === liarId)!);
+    await wait(1600);
+
+    expect(room.state.roundWinner).toBe("citizen");
+    // "라이어를 잡았고 정답도 막았습니다"가 아니다 — 잡지 않았다
+    expect(room.state.roundEndReason).toBe("liar-left");
+    expect(room.state.chat.some((m: any) => m.text === "라이어가 나갔습니다")).toBe(true);
   });
 });

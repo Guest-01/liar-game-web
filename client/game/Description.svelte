@@ -1,6 +1,7 @@
 <script lang="ts">
   import { game, nicknameOf, playerList, send } from "../lib/connection.svelte.js";
-  import { DESCRIPTION_MAX, TYPING_MS_PER_CHAR } from "../../shared/constants.js";
+  import { DESCRIPTION_MAX } from "../../shared/constants.js";
+  import { typingMsPerChar } from "../../shared/rules.js";
   import Timer from "./Timer.svelte";
   import Typewriter from "../fx/Typewriter.svelte";
 
@@ -32,8 +33,9 @@
         <span class="font-semibold w-24 shrink-0 truncate">{nicknameOf(id)}</span>
         <span class="text-gray-300 flex-1 break-words">
           {#if revealing && i === s.currentDescriberIndex}
-            <Typewriter text={playerList().find((p) => p.id === id)?.description ?? ""}
-                        msPerChar={TYPING_MS_PER_CHAR} />
+            {@const text = playerList().find((p) => p.id === id)?.description ?? ""}
+            <!-- 긴 설명도 연출 시간 안에 다 찍히도록 간격을 줄인다 -->
+            <Typewriter {text} msPerChar={typingMsPerChar([...text].length)} />
           {:else}
             {playerList().find((p) => p.id === id)?.description
               || (i === s.currentDescriberIndex && !revealing ? "말하는 중…" : "")}

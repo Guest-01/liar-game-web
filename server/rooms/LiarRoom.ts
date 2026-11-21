@@ -12,7 +12,7 @@ import { MESSAGE_SCHEMAS, type MessageType, CreateOptions, JoinOptions } from ".
 import {
   canOfferRedo, canRediscuss, canStartMatch, decideAfterDiscussion, decideAfterFinalVote, decideAfterLiarGuess,
   isGuessCorrect, isMatchOver, isValidCategory, makeDescriptionOrder, pickLiar, pickWords,
-  resolveCategory, scoreRound, tallyFinalVote, tallyNominations, wordFor,
+  resolveCategory, scoreRound, tallyFinalVote, tallyNominations, wordFor, wordsOf,
 } from "../../shared/rules.js";
 import {
   FX_PHASES, HOST_GATED_PHASES, IN_ROUND_PHASES, type GameMode, type Phase,
@@ -41,6 +41,8 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
   private nominations = new Map<string, string>();
   private finalVotes = new Map<string, boolean>();
 
+  /** 이번 매치에서 이미 나온 제시어. 같은 단어가 다시 나오지 않게 한다. */
+  private usedWords = new Set<string>();
   /** 플레이어별 최근 채팅 시각 (속도 제한) */
   private chatTimes = new Map<string, number[]>();
   /** 이 방의 IP별 비밀번호 오류 횟수 */
@@ -255,8 +257,10 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
       //    인원이 줄었다고 해서 승리를 무효로 돌리면 "불리해지면 나가서
       //    무효화" 악용이 그대로 살아난다 (D2).
       if (wasLiar && this.state.defendantId !== "") {
-        this.system("지목된 라이어가 나갔습니다");
-        this.endRound("citizen", "liar-executed-wrong-guess");
+        // 피고가 라이어가 아닌 다른 사람이었을 수도 있다. "지목된 라이어"·"정답도
+        // 막았습니다"라고 하면 사실과 다르므로 전용 사유를 쓴다.
+        this.system("라이어가 나갔습니다");
+        this.endRound("citizen", "liar-left");
         return;
       }
       //    같은 원칙이 시민 피고에게도 적용된다. 처형이 확정된 뒤(개표 연출 중)
@@ -384,6 +388,7 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
           this.state.round = 0;
           for (const p of this.players()) { p.score = 0; p.roundDelta = 0; }
           this.lastRoundVoided = false;
+          this.usedWords.clear();
           this.startRound();
         }
         break;
@@ -411,6 +416,13 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
       case "next-round":
         // 호스트가 HOST_IDLE_MS 동안 넘기지 않았으면 누구나 넘길 수 있다
         if (hostOnly() || this.state.anyoneCanAdvance) this.advanceMatch();
+        break;
+      case "end-match":
+        // 점수판에서만 받는다 (phases.ts). 무제한 매치는 이것 말고는 끝낼 방법이 없다.
+        if (hostOnly()) {
+          this.system("호스트가 매치를 마쳤습니다");
+          this.enterPhase("match-result");
+        }
         break;
       case "skip-wait":
         if (hostOnly()) this.skipWait();
@@ -528,7 +540,14 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
     this.promoteSpectators();     // 다음 라운드부터 참여한다 (F7)
     const ids = this.players().map((p) => p.id);
     const category = resolveCategory(this.state.category);
-    const words = pickWords(category);
+    // 한 매치 안에서 같은 제시어가 다시 나오지 않게 한다. 제외하지 않으면 5라운드
+    // 매치에서 약 29% 확률로 반복됐다. 카테고리를 다 쓰면(무제한 매치) 그 카테고리만 되돌린다.
+    if (wordsOf(category).filter((w) => !this.usedWords.has(w)).length < 2) {
+      for (const w of wordsOf(category)) this.usedWords.delete(w);
+    }
+    const words = pickWords(category, undefined, this.usedWords);
+    this.usedWords.add(words.citizen);
+    if (this.state.gameMode === "fool") this.usedWords.add(words.liar);
     const liarId = pickLiar(ids);
 
     // 설정값(category)은 건드리지 않는다 — "랜덤"이면 다음 라운드에 다시 뽑는다
@@ -840,6 +859,7 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
     }
     this.lastRoundVoided = false;
     this.lastNominations.clear();
+    this.usedWords.clear();
     this.enterPhase("waiting");
   }
 

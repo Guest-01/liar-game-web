@@ -102,6 +102,68 @@ describe("매치 흐름", () => {
   });
 });
 
+describe("매치 끝내기 (2026-11-22)", () => {
+  it("★ 무제한 매치를 호스트가 점수판에서 끝낼 수 있다", async () => {
+    const { room, host } = await match(0);
+    room.endRound("citizen", "liar-executed-wrong-guess");
+    await room.waitForNextPatch();
+    await next(room, host);
+    expect(room.state.phase).toBe("scoreboard");
+
+    host.send("end-match", {});
+    await wait(250);
+    expect(room.state.phase).toBe("match-result");
+    expect(room.state.round, "라운드 수는 그대로 남는다").toBe(1);
+  });
+
+  it("호스트가 아니거나 점수판이 아니면 끝낼 수 없다", async () => {
+    const { room, clients, host } = await match(0);
+    host.send("end-match", {});                       // 제시어 확인 중
+    await wait(150);
+    expect(room.state.phase).toBe("word-check");
+
+    room.endRound("citizen", "liar-executed-wrong-guess");
+    await room.waitForNextPatch();
+    await next(room, host);
+    clients[1]!.send("end-match", {});                // 호스트가 아님
+    await wait(150);
+    expect(room.state.phase).toBe("scoreboard");
+  });
+});
+
+describe("제시어 반복 방지 (2026-11-22)", () => {
+  it("★ 한 매치 안에서 같은 제시어가 다시 나오지 않는다", async () => {
+    const { room } = await match(0);
+    room.state.category = "음식";                     // 같은 카테고리로 고정 (30단어)
+    const seen: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      room.endRound("citizen", "liar-executed-wrong-guess");
+      seen.push(room.state.revealedCitizenWord);
+      room.advanceMatch();                             // 결과 → 점수판
+      room.advanceMatch();                             // 점수판 → 다음 라운드
+      expect(room.state.phase).toBe("word-check");
+    }
+    // 첫 라운드는 카테고리를 고정하기 전에 뽑혔으므로 뺀다
+    const fixed = seen.slice(1);
+    expect(new Set(fixed).size, fixed.join(",")).toBe(fixed.length);
+  });
+
+  it("카테고리를 다 써도 멈추지 않는다 (무제한 매치)", async () => {
+    const { room } = await match(0);
+    room.state.category = "음식";
+    for (let i = 0; i < 40; i++) room.startRound(true);   // 30단어보다 많이
+    expect(room.state.phase).toBe("word-check");
+    expect(room.state.round).toBe(41);
+  });
+
+  it("대기실로 돌아가면 기록을 비운다", async () => {
+    const { room } = await match(0);
+    expect(room.usedWords.size).toBeGreaterThan(0);
+    room.backToLobby();
+    expect(room.usedWords.size).toBe(0);
+  });
+});
+
 describe("점수 누적", () => {
   it("라이어 승이면 라이어만 +2가 누적된다", async () => {
     const { room, host } = await match(3);

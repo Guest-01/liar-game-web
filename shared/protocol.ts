@@ -67,6 +67,8 @@ export const MESSAGE_SCHEMAS = {
   "final-vote": FinalVote,
   "liar-guess": LiarGuess,
   "next-round": z.object({}).loose(),
+  /** 호스트가 점수판에서 매치를 마친다. 무제한 매치는 이것으로만 끝난다. */
+  "end-match": z.object({}).loose(),
   /** 호스트가 재접속 대기를 건너뛴다. 페이즈와 무관하게 허용된다. */
   "skip-wait": z.object({}).loose(),
 } as const;

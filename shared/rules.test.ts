@@ -6,7 +6,8 @@ import {
   tallyNominations, wordFor, canStartMatch,
 } from "./rules.js";
 import { shuffle } from "./random.js";
-import { REDO_TARGET } from "./constants.js";
+import { DESCRIPTION_REVEAL_MS, REDO_TARGET, TYPING_MS_PER_CHAR } from "./constants.js";
+import { pickWords as pickWordsEx, typingMsPerChar, wordsOf } from "./rules.js";
 import { categories } from "./words.js";
 
 /** 결정적 RNG: 주어진 값을 순환한다 */
@@ -387,5 +388,43 @@ describe("순위", () => {
   it("동점은 같은 등수를 받고 다음 등수를 건너뛴다", () => {
     const r = rank([{ id: "a", score: 5 }, { id: "b", score: 5 }, { id: "c", score: 1 }]);
     expect(r.map((p) => p.place)).toEqual([1, 1, 3]);
+  });
+});
+
+describe("쓴 제시어 제외 (2026-11-22)", () => {
+  it("★ 제외한 단어는 뽑히지 않는다", () => {
+    const all = wordsOf("음식");
+    const used = new Set(all.slice(0, 28));          // 2개만 남긴다
+    for (let i = 0; i < 50; i++) {
+      const w = pickWordsEx("음식", Math.random, used);
+      expect(used.has(w.citizen)).toBe(false);
+      expect(used.has(w.liar)).toBe(false);
+      expect(w.citizen).not.toBe(w.liar);
+    }
+  });
+
+  it("남은 단어가 2개 미만이면 전체에서 뽑는다 (던지지 않는다)", () => {
+    const used = new Set(wordsOf("음식").slice(0, 29));
+    const w = pickWordsEx("음식", Math.random, used);
+    expect(wordsOf("음식")).toContain(w.citizen);
+    expect(w.citizen).not.toBe(w.liar);
+  });
+
+  it("제외 목록을 주지 않으면 예전과 같다", () => {
+    expect(wordsOf("음식")).toContain(pickWordsEx("음식").citizen);
+    expect(wordsOf("없는카테고리")).toEqual([]);
+  });
+});
+
+describe("타이핑 연출 간격", () => {
+  it("짧은 설명은 기본 간격 그대로다", () => {
+    expect(typingMsPerChar(5)).toBe(TYPING_MS_PER_CHAR);
+    expect(typingMsPerChar(0)).toBe(TYPING_MS_PER_CHAR);
+  });
+
+  it("★ 가장 긴 설명(100자)도 연출 시간 안에 다 찍힌다", () => {
+    for (const len of [30, 50, 100]) {
+      expect(typingMsPerChar(len) * len, `${len}자`).toBeLessThanOrEqual(DESCRIPTION_REVEAL_MS - 700);
+    }
   });
 });

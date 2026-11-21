@@ -28,5 +28,13 @@ RUN npm ci --omit=dev && npm cache clean --force
 
 COPY --from=builder /app/dist ./dist
 
+# root로 돌릴 이유가 없다. node 이미지에 들어 있는 비특권 사용자를 쓴다
+# (3000번은 특권 포트가 아니고, 앱은 파일을 쓰지 않는다).
+USER node
+
+# 프로세스는 떠 있는데 응답하지 않는 상태를 Docker가 알 수 있게 한다
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD wget -qO- "http://127.0.0.1:${PORT}/healthz" >/dev/null || exit 1
+
 EXPOSE 3000
 CMD ["node", "dist/server/index.js"]

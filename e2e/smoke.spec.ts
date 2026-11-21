@@ -90,3 +90,72 @@ test("없는 방으로 가면 로비로 돌아온다", async ({ page }) => {
   await page.goto("/room/EXISTS-NOT");
   await expect(page).toHaveURL("/");
 });
+
+test("강퇴당하면 안내와 함께 로비로 돌아간다", async ({ browser }) => {
+  const a = await browser.newContext(); const host = await a.newPage();
+  await setNickname(host, "앨리스");
+  await host.goto("/create");
+  await host.getByPlaceholder("방 이름을 입력하세요").fill("강퇴방");
+  await host.getByRole("button", { name: "방 만들기" }).click();
+  await expect(host).toHaveURL(/\/room\//);
+
+  const b = await browser.newContext(); const guest = await b.newPage();
+  await setNickname(guest, "보라매");
+  await guest.goto(host.url());
+  await expect(playerItem(host, "보라매")).toBeVisible();
+
+  await playerItem(host, "보라매").getByRole("button", { name: "강퇴" }).click();
+
+  // 예전에는 안내 없이 멈춘 방 화면이 그대로 남았다
+  await expect(guest).toHaveURL("/");
+  await expect(guest.getByText("호스트가 방에서 내보냈습니다")).toBeVisible();
+  await expect(playerItem(host, "보라매")).toHaveCount(0);
+
+  await a.close(); await b.close();
+});
+
+test("★ 라운드 중 뒤로가기는 바로 나가지 않고 확인을 받는다", async ({ browser }) => {
+  const contexts = [];
+  const hostCtx = await browser.newContext(); contexts.push(hostCtx);
+  const host = await hostCtx.newPage();
+  await setNickname(host, "앨리스");
+  await host.goto("/create");
+  await host.getByPlaceholder("방 이름을 입력하세요").fill("뒤로가기방");
+  await host.getByRole("button", { name: "방 만들기" }).click();
+  await expect(host).toHaveURL(/\/room\//);
+
+  // 손님은 **로비에서 방을 눌러** 들어온다. 주소를 직접 열면 뒤로가기가 사이트를
+  // 떠나는 것이라(페이지 언로드 → 재접속 유예) 앱이 가로채는 경우가 아니다.
+  const guests = [];
+  for (const name of ["보라매", "캐럴", "데이브"]) {
+    const ctx = await browser.newContext(); contexts.push(ctx);
+    const page = await ctx.newPage();
+    await setNickname(page, name);
+    await page.goto("/");
+    // 다른 테스트의 방이 목록에 잠깐 남아 있을 수 있다. 이름으로 이 방의 카드를 고른다
+    await page.getByRole("heading", { name: "뒤로가기방" })
+      .locator("xpath=ancestor::div[.//button][1]")
+      .getByRole("button", { name: "참가" }).click();
+    await expect(page).toHaveURL(/\/room\//);
+    await expect(playerItem(host, name)).toBeVisible();
+    guests.push(page);
+  }
+
+  await host.getByRole("button", { name: "게임 시작" }).click();
+  const guest = guests[0]!;
+  await expect(guest.getByText("당신의 제시어")).toBeVisible();
+  // 제시어 확인에 남은 시간이 보인다 (상한 60초)
+  await expect(guest.getByText(/^0:[0-5]\d$/).first()).toBeVisible();
+
+  await guest.goBack();
+  await expect(guest.getByRole("alertdialog")).toBeVisible();
+  await expect(guest).toHaveURL(/\/room\//);
+  // 아직 방에 있다 — 호스트 화면에서 사라지지 않았다
+  await expect(playerItem(host, "보라매")).toBeVisible();
+
+  await guest.getByRole("button", { name: "계속 하기" }).click();
+  await expect(guest.getByRole("alertdialog")).toHaveCount(0);
+  await expect(guest.getByText("당신의 제시어")).toBeVisible();
+
+  for (const c of contexts) await c.close();
+});
