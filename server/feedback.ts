@@ -74,12 +74,19 @@ export async function submitFeedback(body: unknown, ip: string): Promise<Feedbac
   if (message) content += ` ${safe(message)}`;
 
   try {
-    await fetch(process.env.DISCORD_WEBHOOK_URL!, {
+    const res = await fetch(process.env.DISCORD_WEBHOOK_URL!, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ content }),
+      // ★ allowed_mentions를 비운다. 없으면 본문의 @everyone·@here·역할 멘션이 그대로
+      //   동작해서, 누구나 운영자 채널 전체를 호출할 수 있다.
+      body: JSON.stringify({ content, allowed_mentions: { parse: [] } }),
       signal: AbortSignal.timeout(5_000),
     });
+    // Discord가 거절했는데(4xx·429·5xx) "보냈습니다"라고 하지 않는다
+    if (!res.ok) {
+      logger.warn({ status: res.status }, "웹훅 전송 거절");
+      return { ok: false, status: 502, error: "전송에 실패했습니다." };
+    }
   } catch (err) {
     logger.warn({ err }, "웹훅 전송 실패");
     return { ok: false, status: 502, error: "전송에 실패했습니다." };

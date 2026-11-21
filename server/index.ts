@@ -8,6 +8,7 @@ import { WebSocketTransport } from "@colyseus/ws-transport";
 
 import { LiarRoom } from "./rooms/LiarRoom.js";
 import { initFeedback, isFeedbackEnabled, submitFeedback, sweepCooldowns } from "./feedback.js";
+import { roomCreations } from "./limits.js";
 import { findRoom, listLobbyRooms } from "./lobby.js";
 import { createShellRenderer } from "./shell.js";
 import { logger } from "./logger.js";
@@ -98,7 +99,7 @@ gameServer.define("liar", LiarRoom);
 //    listen하면 매치메이킹이 죽는다. (체크리스트 G3)
 try {
   await initFeedback();
-setInterval(sweepCooldowns, 10 * 60 * 1000).unref();
+setInterval(() => { sweepCooldowns(); roomCreations.sweep(); }, 10 * 60 * 1000).unref();
 
 await gameServer.listen(PORT);
 } catch (err) {

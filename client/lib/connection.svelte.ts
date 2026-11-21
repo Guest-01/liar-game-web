@@ -2,7 +2,8 @@ import { Client, type Room } from "@colyseus/sdk";
 import type { RoomSnapshot } from "../../shared/snapshot.js";
 import type { MessageType } from "../../shared/protocol.js";
 import { clearReconnectToken, loadReconnectToken, saveReconnectToken } from "./session.js";
-import { CLOSE_KICKED } from "../../shared/constants.js";
+import { CHAT_RATE_MAX, CHAT_RATE_WINDOW_MS, CLOSE_KICKED } from "../../shared/constants.js";
+import { allowRate } from "../../shared/rate.js";
 
 /**
  * Colyseus 상태를 Svelte 반응성에 연결한다.
@@ -225,6 +226,19 @@ export async function joinRoom(roomId: string, nickname: string, password?: stri
 
 export function send<T extends MessageType>(type: T, payload: unknown = {}): void {
   game.room?.send(type, payload);
+}
+
+const chatTimes: number[] = [];
+
+/**
+ * 채팅을 보낸다. 서버와 같은 속도 제한을 먼저 적용한다 — 서버는 넘는 메시지를
+ * 조용히 버리므로, 여기서 알려주지 않으면 보낸 줄 알았던 말이 사라진다.
+ * @returns 보냈으면 true, 너무 빨라서 보내지 않았으면 false
+ */
+export function sendChat(text: string): boolean {
+  if (!allowRate(chatTimes, Date.now(), CHAT_RATE_MAX, CHAT_RATE_WINDOW_MS)) return false;
+  send("chat", { text });
+  return true;
 }
 
 export async function leave(): Promise<void> {

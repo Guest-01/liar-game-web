@@ -3,7 +3,8 @@
    * 채팅 입력 폼. 데스크톱 패널(Chat)과 모바일 하단 바(MobileChat)가 같이 쓴다.
    * "누가 말할 수 있는가"의 판단이 한 곳에만 있어야 두 화면이 어긋나지 않는다.
    */
-  import { amSpectator, game, send } from "../lib/connection.svelte.js";
+  import { amSpectator, game, sendChat } from "../lib/connection.svelte.js";
+  import { toast } from "../ui/toast.svelte.js";
   import { CHAT_MAX } from "../../shared/constants.js";
   import Send from "@lucide/svelte/icons/send";
 
@@ -24,7 +25,8 @@
     e.preventDefault();
     const t = text.trim();
     if (!t) return;
-    send("chat", { text: t });
+    // 너무 빠르면 입력을 지우지 않는다 — 잠시 뒤 다시 보낼 수 있게
+    if (!sendChat(t)) { toast("메시지를 너무 빨리 보내고 있습니다", "error"); return; }
     text = "";
   }
 </script>

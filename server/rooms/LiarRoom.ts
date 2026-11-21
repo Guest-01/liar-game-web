@@ -1,12 +1,12 @@
-import { Room, type Client } from "colyseus";
+import { CloseCode, Room, type AuthContext, type Client } from "colyseus";
 import { ArraySchema } from "@colyseus/schema";
 import { nanoid } from "nanoid";
 import { z } from "zod";
 
 import {
-  ALL_NOMINATED_GRACE_MS, CHAT_HISTORY, CLOSE_KICKED, DEFAULT_DEFENSE_TIME,
-  DEFAULT_DESCRIPTION_TIME, DEFAULT_DISCUSSION_TIME, DEFAULT_ROUND_COUNT, HOST_IDLE_MS,
-  MAX_PLAYERS, MIN_PLAYERS, RECONNECT_GRACE_SEC, REDO_TARGET,
+  ALL_NOMINATED_GRACE_MS, CHAT_HISTORY, CHAT_RATE_MAX, CHAT_RATE_WINDOW_MS, CLOSE_KICKED,
+  DEFAULT_DEFENSE_TIME, DEFAULT_DESCRIPTION_TIME, DEFAULT_DISCUSSION_TIME, DEFAULT_ROUND_COUNT,
+  HOST_IDLE_MS, MAX_MESSAGES_PER_SECOND, MAX_PLAYERS, MIN_PLAYERS, RECONNECT_GRACE_SEC, REDO_TARGET,
 } from "../../shared/constants.js";
 import { MESSAGE_SCHEMAS, type MessageType, CreateOptions, JoinOptions } from "../../shared/protocol.js";
 import {
@@ -17,6 +17,8 @@ import {
 import {
   FX_PHASES, HOST_GATED_PHASES, IN_ROUND_PHASES, type GameMode, type Phase,
 } from "../../shared/types.js";
+import { allowRate } from "../../shared/rate.js";
+import { IpWindow, PASSWORD_FAIL_MAX, PASSWORD_FAIL_WINDOW_MS, clientIp, roomCreations } from "../limits.js";
 import { logger } from "../logger.js";
 import { assignSecrets, clearSecrets, syncViews } from "./projection.js";
 import { PHASES, phaseAccepts, phaseDuration } from "./phases.js";
@@ -30,12 +32,19 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
   // ⚠️ 0.17의 제네릭은 Room<{ state: S }>다. 0.16의 Room<S>가 아니다. (체크리스트 G10)
 
   override maxClients = MAX_PLAYERS;
+  /** 사람이 낼 수 없는 속도의 메시지 폭주는 접속을 끊는다 (Colyseus 기본값은 무제한) */
+  override maxMessagesPerSecond = MAX_MESSAGES_PER_SECOND;
 
   private secret: RoundSecret | null = null;
   private password: string | null = null;
   private readonly timer = new PhaseTimer();
   private nominations = new Map<string, string>();
   private finalVotes = new Map<string, boolean>();
+
+  /** 플레이어별 최근 채팅 시각 (속도 제한) */
+  private chatTimes = new Map<string, number[]>();
+  /** 이 방의 IP별 비밀번호 오류 횟수 */
+  private readonly passwordFails = new IpWindow(PASSWORD_FAIL_MAX, PASSWORD_FAIL_WINDOW_MS);
 
   /** 재접속 유예 중인 세션. value는 유예 만료 시각(서버 기준)과 취소 핸들. */
   private waiting = new Map<string, { deadline: number; reject: () => void }>();
@@ -83,11 +92,31 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
     this.enterPhase("waiting");
   }
 
-  override onAuth(_client: Client, options: unknown): boolean {
+  /** 제한의 기준이 될 접속 IP. 모르면 null(제한 없음). 테스트에서 바꿔 끼울 수 있다. */
+  protected ipOf(context: AuthContext | undefined): string | null {
+    return clientIp(context);
+  }
+
+  override onAuth(_client: Client, options: unknown, context?: AuthContext): boolean {
     const parsed = JoinOptions.safeParse(options);
     if (!parsed.success) throw new Error("닉네임은 2~10자여야 합니다.");
-    if (this.password && parsed.data.password !== this.password) {
-      throw new Error("비밀번호가 틀렸습니다.");
+    const ip = this.ipOf(context);
+
+    // 방을 만든 사람의 입장(= 아무도 없는 방의 첫 입장)을 방 생성으로 센다.
+    // onCreate에는 접속 정보가 없어서 여기서 센다. 거절되면 빈 방은 곧 정리된다.
+    if (this.state.players.size === 0 && !roomCreations.take(ip)) {
+      throw new Error("방을 너무 자주 만들고 있습니다. 잠시 후 다시 시도하세요.");
+    }
+
+    if (this.password) {
+      // 여러 번 틀린 IP는 창이 지날 때까지 맞는 비밀번호도 받지 않는다 (무한 대입 방지)
+      if (this.passwordFails.full(ip)) {
+        throw new Error("비밀번호를 여러 번 틀렸습니다. 잠시 후 다시 시도하세요.");
+      }
+      if (parsed.data.password !== this.password) {
+        this.passwordFails.record(ip);
+        throw new Error("비밀번호가 틀렸습니다.");
+      }
     }
     const nick = parsed.data.nickname;
     for (const p of this.state.players.values()) {
@@ -137,8 +166,10 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
     //    4000이 정상 퇴장. `if (consented)`로 쓰면 컴파일은 되고 재접속이 영영 안 된다.
     //    (체크리스트 G1)
     //    강퇴(CLOSE_KICKED)도 유예 없이 즉시 이탈이다 — 유예를 주면 다시 들어온다.
+    //    서버가 오류로 끊은 접속(WITH_ERROR — 메시지 폭주 차단이 이 코드다)도 같다.
+    //    유예를 주면 폭주로 끊길 때마다 게임이 30초씩 멈춘다.
     const kicked = code === CLOSE_KICKED;
-    const consented = code === 4000 || kicked;
+    const consented = code === CloseCode.CONSENTED || kicked || code === CloseCode.WITH_ERROR;
     const p = this.state.players.get(client.sessionId);
     if (!p) return;
 
@@ -201,6 +232,7 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
     this.state.players.delete(sessionId);
     this.nominations.delete(sessionId);
     this.finalVotes.delete(sessionId);
+    this.chatTimes.delete(sessionId);
     // 설명 순서에서도 뺀다. **어느 페이즈에서 나갔든** 해야 한다 — 제시어 확인 중에
     // 나간 사람이 순서에 남으면 설명 단계에서 그 "유령 차례"를 통째로 기다린다.
     const describerLeft = this.pruneDescriptionOrder();
@@ -904,6 +936,10 @@ export class LiarRoom extends Room<{ state: RoomSchema }> {
   private chat(player: PlayerSchema, text: string): void {
     // 최후 변론 중에는 피고만 발언할 수 있다
     if (this.state.phase === "defense" && this.state.defendantId !== player.id) return;
+    // 도배 방지. 넘는 메시지는 조용히 버린다 (클라이언트가 같은 규칙으로 미리 안내한다)
+    let times = this.chatTimes.get(player.id);
+    if (!times) this.chatTimes.set(player.id, (times = []));
+    if (!allowRate(times, Date.now(), CHAT_RATE_MAX, CHAT_RATE_WINDOW_MS)) return;
     this.pushChat(player.id, player.nickname, text);
     // ★ 채팅도 패치를 만든다. 클라이언트는 패치를 받을 때마다 phaseRemainingMs를
     //   수신 시각 기준으로 다시 세므로, 여기서 갱신하지 않으면 페이즈 시작 시점의

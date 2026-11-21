@@ -315,6 +315,14 @@ describe("멈춤과 실수 방지 (2026-11-22)", () => {
     expect(html).toContain("기다리는 중");
   });
 
+  it("채팅을 너무 빨리 보내면 클라이언트가 먼저 막고 알려준다", async () => {
+    const { sendChat } = await import("./lib/connection.svelte.js");
+    const { CHAT_RATE_MAX } = await import("../shared/constants.js");
+    const results = Array.from({ length: CHAT_RATE_MAX + 2 }, () => sendChat("안녕"));
+    expect(results.filter(Boolean)).toHaveLength(CHAT_RATE_MAX);
+    expect(results.at(-1)).toBe(false);
+  });
+
   it("★ 뒤로가기 가드가 막으면 화면과 주소가 그대로다", async () => {
     const { navigate, route, setLeaveGuard } = await import("./router.svelte.js");
     navigate("/room/AbC-123");

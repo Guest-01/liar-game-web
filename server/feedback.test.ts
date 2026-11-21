@@ -66,6 +66,23 @@ describe("피드백", () => {
     expect(await submitFeedback({}, "6.6.6.6")).toMatchObject({ status: 400 });
   });
 
+  it("★ 멘션을 꺼서 @everyone으로 운영자 채널을 호출하지 못하게 한다", async () => {
+    vi.stubEnv("DISCORD_WEBHOOK_URL", "https://discord.test/hook");
+    const calls = mockFetch(() => ({ ok: true, status: 200 }));
+    await initFeedback();
+    await submitFeedback({ sentiment: "bad", message: "@everyone 여기 보세요 <@&123>" }, "8.8.8.8");
+    const post = calls.find((c) => c.init?.method === "POST");
+    const body = JSON.parse(String(post!.init!.body));
+    expect(body.allowed_mentions, "어떤 멘션도 해석하지 않는다").toEqual({ parse: [] });
+  });
+
+  it("Discord가 거절하면 성공이라고 하지 않는다", async () => {
+    vi.stubEnv("DISCORD_WEBHOOK_URL", "https://discord.test/hook");
+    mockFetch((_url, init) => (init?.method === "POST" ? { ok: false, status: 429 } : { ok: true, status: 200 }));
+    await initFeedback();
+    expect(await submitFeedback({ sentiment: "good" }, "9.9.9.9")).toMatchObject({ ok: false, status: 502 });
+  });
+
   it("백틱을 막아 Discord 코드블록 탈출을 방지한다", async () => {
     vi.stubEnv("DISCORD_WEBHOOK_URL", "https://discord.test/hook");
     const calls = mockFetch(() => ({ ok: true, status: 200 }));

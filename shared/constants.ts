@@ -65,7 +65,17 @@ export const RECONNECT_GRACE_SEC = 30;
 
 // ── 운영 ─────────────────────────────────────────────
 export const CHAT_HISTORY = 50;
-export const EMPTY_ROOM_DISPOSE_SEC = 5;
+
+/** 채팅 속도 제한: CHAT_RATE_WINDOW_MS 안에 CHAT_RATE_MAX건. 넘는 것은 서버가 버린다 */
+export const CHAT_RATE_MAX = 6;
+export const CHAT_RATE_WINDOW_MS = 4_000;
+
+/**
+ * 한 접속이 1초에 보낼 수 있는 메시지 수(종류 무관). 넘으면 서버가 접속을 끊는다.
+ * 사람이 낼 수 없는 속도만 막는 값이다 — 메시지마다 상태 갱신이 돌기 때문에
+ * 제한이 없으면 한 접속이 서버를 붙잡을 수 있다.
+ */
+export const MAX_MESSAGES_PER_SECOND = 40;
 
 // ── 입력 길이 ────────────────────────────────────────
 export const NICKNAME_MIN = 2;
