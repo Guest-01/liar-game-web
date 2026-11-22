@@ -1,12 +1,37 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+  import { flip } from "svelte/animate";
   import { game, isHost, playerList, send } from "../lib/connection.svelte.js";
+  import { dur, reducedMotion } from "../fx/motion.js";
   import NextButton from "./NextButton.svelte";
   import { SCORE_RULES, canStartMatch, explainRoundDelta, isMatchOver, rank } from "../../shared/rules.js";
   import { MIN_PLAYERS } from "../../shared/constants.js";
 
   const s = $derived(game.snapshot!);
   const voided = $derived(s.roundEndReason === "voided");
-  const ranked = $derived(rank(playerList()));
+  /**
+   * 점수가 더해지는 모습을 세 박자로 보여준다. 결과만 놓으면 누가 올라갔는지 읽어야 안다.
+   *
+   *   0  직전 점수와 직전 순위 (+N 배지가 붙어 있다)
+   *   1  점수가 더해진다 (바뀐 숫자가 한 번 튄다)
+   *   2  새 순위로 자리가 바뀐다
+   *
+   * 마운트될 때 한 번만 돈다 — 스냅샷에 반응하게 두면 채팅이 올 때마다 다시 돈다
+   * (fx/phaseClock.svelte.ts). 점수 변동이 없거나 움직임 줄이기면 바로 최종 모습이다.
+   */
+  const animated = untrack(() => !reducedMotion() && playerList().some((p) => p.roundDelta > 0));
+  let beat = $state(animated ? 0 : 2);
+  $effect(() => {
+    if (!animated) return;
+    const t1 = setTimeout(() => (beat = 1), 600);
+    const t2 = setTimeout(() => (beat = 2), 1300);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  });
+
+  // 순위는 2박까지 직전 점수로 매긴다. 화면의 숫자는 1박부터 새 점수다.
+  const ranked = $derived(
+    rank(playerList().map((p) => ({ ...p, total: p.score, score: beat >= 2 ? p.score : p.score - p.roundDelta }))),
+  );
   // "왜 +N인가" — 라운드 결과에서 이미 공개된 라이어 정체와 승자로 역산한다
   const reasons = (p: { id: string; roundDelta: number }) =>
     voided ? [] : explainRoundDelta({
@@ -43,7 +68,8 @@
 
   <ol class="max-w-md mx-auto space-y-2">
     {#each ranked as p (p.id)}
-      <li class="flex items-center gap-3 px-4 py-3 rounded-xl
+      <li animate:flip={{ duration: dur(400) }}
+          class="flex items-center gap-3 px-4 py-3 rounded-xl
                  {p.id === game.mySessionId ? 'bg-primary/20 border border-primary/40' : 'bg-gray-800'}">
         <span class="w-8 text-center font-bold text-gray-400">{p.place}</span>
         <span class="flex-1 min-w-0">
@@ -60,7 +86,10 @@
         {#if p.roundDelta > 0}
           <span class="text-success text-sm font-semibold tabular-nums">+{p.roundDelta}</span>
         {/if}
-        <span class="w-10 text-right text-xl font-bold tabular-nums">{p.score}</span>
+        <span class="w-10 text-right text-xl font-bold tabular-nums"
+              class:nomination-pulse={beat === 1 && p.roundDelta > 0}>
+          {beat >= 1 ? p.total : p.total - p.roundDelta}
+        </span>
       </li>
     {/each}
   </ol>

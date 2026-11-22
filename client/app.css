@@ -22,12 +22,6 @@
      해 두고 로드하지 않은 웹폰트를 첫 후보로 두면 Windows에서 Courier New로 떨어진다. */
   --font-mono: ui-monospace, 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
 
-  --animate-bounce-slow: bounce-slow 2s ease-in-out infinite;
-
-  @keyframes bounce-slow {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-4px); }
-  }
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -56,8 +50,9 @@
 /* ─────────────────────────────────────────────────────────────
    연출 키프레임 — REQUIREMENTS §F9. 부가가 아니라 기능이다.
 
-   NOTE: Svelte의 transition:/animate:로 대체 가능한 것이 섞여 있다.
-   M5(연출 이식)에서 하나씩 판단해 옮기고, 남는 것만 여기 유지할 것.
+   화면 전환·시트·토스트·순위 변동은 Svelte의 transition:/animate:로 한다
+   (길이는 client/fx/motion.ts의 dur()를 거친다). 여기에는 CSS로 도는 것만 둔다.
+   타이머로 짠 타임라인은 client/fx/phaseClock.svelte.ts를 볼 것.
    ───────────────────────────────────────────────────────────── */
 .fade-in {
   animation: fadeIn 0.3s ease-in;
@@ -165,38 +160,6 @@
   51%, 100% { opacity: 0; }
 }
 
-/* 타이핑 중 점 애니메이션 */
-.typing-dot {
-  width: 8px;
-  height: 8px;
-  background-color: #6b7280;
-  border-radius: 50%;
-  animation: typingDot 1.4s infinite ease-in-out;
-}
-
-.typing-dot:nth-child(1) {
-  animation-delay: 0s;
-}
-
-.typing-dot:nth-child(2) {
-  animation-delay: 0.2s;
-}
-
-.typing-dot:nth-child(3) {
-  animation-delay: 0.4s;
-}
-
-@keyframes typingDot {
-  0%, 60%, 100% {
-    transform: scale(1);
-    background-color: #6b7280;
-  }
-  30% {
-    transform: scale(1.2);
-    background-color: #6366f1;
-  }
-}
-
 /* 지목 수 펄스 애니메이션 */
 .nomination-pulse {
   display: inline-block;
@@ -271,43 +234,28 @@ button:active {
   }
 }
 
-/* 모바일 채팅창 슬라이드 애니메이션 */
-.mobile-chat-panel {
-  transform: translateY(100%);
-}
-
-.mobile-chat-panel.open {
-  animation: mobileChatSlideUp 0.25s ease-out forwards;
-}
-
-.mobile-chat-panel.closing {
-  animation: mobileChatSlideDown 0.2s ease-in forwards;
-}
-
-@keyframes mobileChatSlideUp {
-  from {
-    transform: translateY(100%);
+/* ─────────────────────────────────────────────────────────────
+   움직임 줄이기 — OS·브라우저 설정을 따른다.
+   정보(타이머 숫자·경고 색·카운트다운)는 남기고 움직임만 끈다.
+   자바스크립트로 도는 연출은 client/fx/motion.ts가 같은 설정을 본다.
+   ───────────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .fade-in,
+  .pulse-border,
+  .timer-warning,
+  .animate-glitch,
+  .typing-text::after,
+  .nomination-pulse,
+  .liar-reveal-text {
+    animation: none !important;
   }
-  to {
-    transform: translateY(0);
+  /* 글리치의 복제 글자는 애니메이션이 투명하게 숨기고 있다. 애니메이션을 끄면
+     그대로 드러나 제목이 겹쳐 보이므로 아예 만들지 않는다. */
+  .animate-glitch::before,
+  .animate-glitch::after {
+    content: none;
   }
-}
-
-@keyframes mobileChatSlideDown {
-  from {
-    transform: translateY(0);
+  button:not(:disabled):active {
+    transform: none;
   }
-  to {
-    transform: translateY(100%);
-  }
-}
-
-/* 모바일 채팅 배경 딤 */
-.mobile-chat-backdrop {
-  opacity: 0;
-  transition: opacity 0.2s ease-out;
-}
-
-.mobile-chat-backdrop.open {
-  opacity: 1;
 }

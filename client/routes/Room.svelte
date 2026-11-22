@@ -10,6 +10,8 @@
   import { toast } from "../ui/toast.svelte.js";
   import { IN_ROUND_PHASES } from "../../shared/types.js";
   import { MediaQuery } from "svelte/reactivity";
+  import { fade } from "svelte/transition";
+  import { dur } from "../fx/motion.js";
   import LogOut from "@lucide/svelte/icons/log-out";
 
   // 채팅은 데스크톱 패널과 모바일 하단 바 중 **하나만** 렌더한다. CSS로만 숨기면
@@ -223,20 +225,27 @@
 
     <!-- 모바일은 하단 채팅 바(약 7rem)가 내용을 가리지 않도록 아래 여백을 둔다 -->
     <main class="flex-1 container mx-auto p-4 max-w-6xl lg:grid lg:grid-cols-5 lg:gap-6 min-h-0 {desktop.current ? '' : 'pb-32'}">
-      <div class="lg:col-span-3 flex flex-col gap-6">
-        {#if view === "waiting"}<Waiting />
-        {:else if view === "word-check"}<WordCheck />
-        {:else if view === "order-reveal"}<OrderReveal />
-        {:else if view === "description"}<Description />
-        {:else if view === "discussion"}<Discussion />
-        {:else if view === "defense"}<Defense />
-        {:else if view === "final-vote"}<FinalVote />
-        {:else if view === "vote-reveal"}<VoteReveal />
-        {:else if view === "liar-guess"}<LiarGuess />
-        {:else if view === "round-result"}<RoundResult />
-        {:else if view === "scoreboard"}<Scoreboard />
-        {:else if view === "match-result"}<MatchResult />
-        {/if}
+      <div class="lg:col-span-3">
+        <!-- 단계가 바뀔 때 새 화면이 짧게 떠오른다. 그냥 갈아 끼우면 "맞습니다!" 다음에
+             결과 카드가, 추첨 다음에 설명 목록이 뚝 끊겨 나왔다. 들어오는 쪽만 건다 —
+             나가는 쪽까지 걸면 두 화면이 잠깐 함께 있어 높이가 두 배가 된다. -->
+        {#key view}
+          <div class="flex flex-col gap-6" in:fade={{ duration: dur(180) }}>
+            {#if view === "waiting"}<Waiting />
+            {:else if view === "word-check"}<WordCheck />
+            {:else if view === "order-reveal"}<OrderReveal />
+            {:else if view === "description"}<Description />
+            {:else if view === "discussion"}<Discussion />
+            {:else if view === "defense"}<Defense />
+            {:else if view === "final-vote"}<FinalVote />
+            {:else if view === "vote-reveal"}<VoteReveal />
+            {:else if view === "liar-guess"}<LiarGuess />
+            {:else if view === "round-result"}<RoundResult />
+            {:else if view === "scoreboard"}<Scoreboard />
+            {:else if view === "match-result"}<MatchResult />
+            {/if}
+          </div>
+        {/key}
       </div>
 
       <aside class="lg:col-span-2 flex flex-col gap-4 mt-6 lg:mt-0 min-h-0">

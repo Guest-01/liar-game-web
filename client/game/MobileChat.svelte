@@ -10,6 +10,8 @@
   import { game } from "../lib/connection.svelte.js";
   import Chat from "./Chat.svelte";
   import ChatInput from "./ChatInput.svelte";
+  import { fade, fly } from "svelte/transition";
+  import { dur } from "../fx/motion.js";
   import ChevronUp from "@lucide/svelte/icons/chevron-up";
   import X from "@lucide/svelte/icons/x";
 
@@ -21,8 +23,12 @@
 {#if open}
   <!-- 시트 뒤 배경. 누르면 닫힌다. -->
   <button class="fixed inset-0 z-30 bg-black/50 lg:hidden" aria-label="채팅 닫기"
+          transition:fade={{ duration: dur(150) }}
           onclick={() => (open = false)}></button>
-  <div class="fixed inset-x-0 bottom-0 z-40 lg:hidden h-[70vh] flex flex-col rounded-t-2xl bg-gray-800 shadow-2xl fade-in"
+  <!-- 아래에 붙은 시트는 아래에서 올라오고 아래로 내려간다. 예전에는 위에서 10px
+       내려오는 페이드를 썼고 닫힐 때는 그냥 사라졌다. -->
+  <div class="fixed inset-x-0 bottom-0 z-40 lg:hidden h-[70vh] flex flex-col rounded-t-2xl bg-gray-800 shadow-2xl"
+       transition:fly={{ y: "100%", duration: dur(220), opacity: 1 }}
        role="dialog" aria-label="채팅">
     <div class="flex items-center justify-between px-4 py-2 border-b border-gray-700">
       <span class="font-semibold text-sm">채팅</span>

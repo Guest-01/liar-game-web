@@ -225,3 +225,99 @@ describe("연출 중에도 화면이 튀지 않는다", () => {
     expect(renderWith(PhaseProgress, snapshot({ phase: "waiting" }))).toContain("h-1");
   });
 });
+
+describe("점수판 연출", () => {
+  // 직전: 앨리스 2점, 보라매 1점 → 보라매가 라이어로 이겨 +2 → 보라매 3점, 앨리스 2점
+  const board = () => {
+    const base = snapshot();
+    return snapshot({
+      phase: "scoreboard", round: 2, roundWinner: "liar", roundEndReason: "citizen-executed", revealedLiarId: "b",
+      players: {
+        ...base.players,
+        a: { ...base.players.a!, score: 2, roundDelta: 0 },
+        b: { ...base.players.b!, score: 3, roundDelta: 2 },
+      },
+    });
+  };
+  const rows = (host: HTMLElement) =>
+    [...host.querySelectorAll("ol > li")].map((li) => li.textContent!.replace(/\s+/g, " ").trim());
+  const scoreOf = (host: HTMLElement, name: string) => rows(host).find((r) => r.includes(name))!.split(" ").at(-1);
+
+  it("★ 직전 점수 → 점수가 더해짐 → 순위가 바뀜, 세 박자로 보여준다", async () => {
+    const { default: Scoreboard } = await import("./game/Scoreboard.svelte");
+    const view = stage(Scoreboard, board(), 0);
+
+    expect(scoreOf(view.host, "보라매"), "처음에는 직전 점수").toBe("1");
+    expect(rows(view.host)[0]).toContain("앨리스");
+    expect(view.text(), "더해질 점수와 이유는 처음부터 보인다").toContain("라이어 승리 +2");
+
+    view.advance(650);
+    expect(scoreOf(view.host, "보라매"), "점수가 더해진다").toBe("3");
+    expect(rows(view.host)[0], "자리는 아직 그대로").toContain("앨리스");
+
+    view.advance(700);
+    expect(rows(view.host)[0], "새 순위로 올라간다").toContain("보라매");
+    expect(rows(view.host)[0]).toMatch(/^1 /);
+    view.stop();
+  });
+
+  it("도중에 채팅이 와도 처음부터 다시 하지 않는다", async () => {
+    const { default: Scoreboard } = await import("./game/Scoreboard.svelte");
+    const view = stage(Scoreboard, board(), 0);
+    view.advance(650);
+    view.patch();
+    view.advance(50);
+    expect(scoreOf(view.host, "보라매")).toBe("3");
+    view.advance(650);
+    expect(rows(view.host)[0]).toContain("보라매");
+    view.stop();
+  });
+
+  it("점수 변동이 없으면(무효 라운드) 바로 최종 모습이다", async () => {
+    const { default: Scoreboard } = await import("./game/Scoreboard.svelte");
+    const view = stage(Scoreboard, snapshot({ phase: "scoreboard", round: 1, roundEndReason: "voided" }), 0);
+    expect(rows(view.host)).toHaveLength(4);
+    view.stop();
+  });
+});
+
+describe("움직임 줄이기 설정", () => {
+  beforeEach(() => { vi.stubGlobal("matchMedia", () => ({ matches: true })); });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("추첨은 돌리지 않고 결과를 바로 보여준다", () => {
+    const view = stage(OrderReveal, snapshot({
+      phase: "order-reveal", round: 1, phaseEndsAt: ORDER_REVEAL_MS, descriptionOrder: ["c", "a", "b", "d"],
+    }), ORDER_REVEAL_MS);
+    expect(view.text()).toContain("캐럴님부터 시작합니다");
+    view.stop();
+  });
+
+  it("개표의 카운트다운(정보)은 남기고, 문장은 타이핑 없이 바로 판정으로 간다", () => {
+    const view = stage(VoteReveal, snapshot({
+      phase: "vote-reveal", phaseEndsAt: VOTE_REVEAL_MS + LIAR_REVEAL_MS, defendantId: "d",
+      agreeCount: 3, executionConfirmed: true, defendantWasLiar: false,
+    }), VOTE_REVEAL_MS + LIAR_REVEAL_MS);
+    expect(view.text()).toContain("5초 후");
+    view.advance(VOTE_REVEAL_MS + 100);
+    expect(view.text()).toContain("아닙니다!");
+    view.stop();
+  });
+
+  it("점수판은 바로 최종 순위다", async () => {
+    const { default: Scoreboard } = await import("./game/Scoreboard.svelte");
+    const base = snapshot();
+    const view = stage(Scoreboard, snapshot({
+      phase: "scoreboard", round: 2, roundWinner: "liar", revealedLiarId: "b",
+      players: { ...base.players, a: { ...base.players.a!, score: 2 }, b: { ...base.players.b!, score: 3, roundDelta: 2 } },
+    }), 0);
+    expect(view.host.querySelector("ol > li")!.textContent).toContain("보라매");
+    view.stop();
+  });
+
+  it("전환 길이는 0이 된다", async () => {
+    const { dur, reducedMotion } = await import("./fx/motion.js");
+    expect(reducedMotion()).toBe(true);
+    expect(dur(180)).toBe(0);
+  });
+});
