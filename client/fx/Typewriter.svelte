@@ -5,6 +5,8 @@
    * 서버는 페이즈와 남은 시간만 준다 — 타임라인은 클라이언트가 소유한다.
    * v1이 손으로 짠 setInterval 체인을 대체한다.
    */
+  import { reducedMotion } from "./motion.js";
+
   let {
     text = "",
     msPerChar = 100,
@@ -24,7 +26,8 @@
   $effect(() => {
     const full = text;
     shown = "";
-    if (!full) { onDone?.(); return; }
+    // 움직임 줄이기: 한 글자씩 찍지 않고 바로 보여준다
+    if (!full || reducedMotion()) { shown = full; onDone?.(); return; }
 
     let i = 0;
     let timer: ReturnType<typeof setInterval> | null = null;

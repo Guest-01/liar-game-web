@@ -7,37 +7,41 @@
    *   5s        "○○님은 라이어가…" 타이핑
    *   ~7.5s     "맞습니다!" / "아닙니다!"
    *
+   * 타임라인은 **흐른 시간의 함수**로 그린다 (phaseClock.svelte.ts). 예전에는 effect가
+   * 스냅샷에 반응해서, 개표 중에 채팅이 오면 카운트다운이 5초로 돌아가고 판정 공개
+   * 중이면 개표 화면으로 되돌아갔다. 개표는 사람들이 가장 많이 채팅하는 순간이다.
+   *
    * `defendantWasLiar`는 **처형이 확정됐을 때만** 서버가 채운다.
    * 미확정이면 라운드가 계속되므로 라이어 정체가 새면 안 된다.
    */
+  import { untrack } from "svelte";
   import { game, nicknameOf } from "../lib/connection.svelte.js";
-  import { VOTE_REVEAL_MS } from "../../shared/constants.js";
+  import { LIAR_REVEAL_MS, VOTE_REVEAL_MS } from "../../shared/constants.js";
   import Typewriter from "../fx/Typewriter.svelte";
+  import { reducedMotion } from "../fx/motion.js";
+  import { phaseElapsed } from "../fx/phaseClock.svelte.js";
+
+  const TYPING_MS_PER_CHAR = 90;
+  /** 문장을 다 친 뒤 판정을 터뜨리기까지 뜸 들이는 시간 */
+  const VERDICT_PAUSE_MS = 1200;
 
   const s = $derived(game.snapshot!);
   const confirmed = $derived(s.executionConfirmed);
   const defender = $derived(nicknameOf(s.defendantId));
+  const sentence = $derived(`${defender}님은 라이어가…`);
 
-  let countdown = $state(Math.ceil(VOTE_REVEAL_MS / 1000));
-  let stage = $state<"tally" | "typing" | "verdict">("tally");
+  // 처형이 확정되면 라이어 공개까지 이어지므로 페이즈가 그만큼 길다 (server/rooms/phases.ts)
+  const clock = phaseElapsed(
+    untrack(() => VOTE_REVEAL_MS + (game.snapshot!.executionConfirmed ? LIAR_REVEAL_MS : 0)),
+  );
 
-  $effect(() => {
-    void s.defendantId;
-    countdown = Math.ceil(VOTE_REVEAL_MS / 1000);
-    stage = "tally";
-
-    const tick = setInterval(() => {
-      countdown = Math.max(0, countdown - 1);
-      if (countdown === 0) clearInterval(tick);
-    }, 1000);
-
-    // 카운트다운이 끝나면 라이어 공개로 넘어간다 (확정된 경우에만)
-    const toTyping = setTimeout(() => {
-      if (confirmed) stage = "typing";
-    }, VOTE_REVEAL_MS);
-
-    return () => { clearInterval(tick); clearTimeout(toTyping); };
-  });
+  const typingMs = $derived(reducedMotion() ? 0 : [...sentence].length * TYPING_MS_PER_CHAR + VERDICT_PAUSE_MS);
+  const stage = $derived<"tally" | "typing" | "verdict">(
+    !confirmed || clock.ms < VOTE_REVEAL_MS ? "tally"
+    : clock.ms < VOTE_REVEAL_MS + typingMs ? "typing"
+    : "verdict",
+  );
+  const countdown = $derived(Math.max(0, Math.ceil((VOTE_REVEAL_MS - clock.ms) / 1000)));
 </script>
 
 <div class="text-center py-8 space-y-8">
@@ -72,11 +76,10 @@
     <div class="min-h-40 flex flex-col items-center justify-center gap-6">
       {#if stage === "typing"}
         <p class="text-xl md:text-2xl font-bold">
-          <Typewriter text={`${defender}님은 라이어가…`} msPerChar={90}
-                      onDone={() => setTimeout(() => (stage = "verdict"), 1200)} />
+          <Typewriter text={sentence} msPerChar={TYPING_MS_PER_CHAR} />
         </p>
       {:else}
-        <p class="text-xl md:text-2xl font-bold text-gray-300">{defender}님은 라이어가…</p>
+        <p class="text-xl md:text-2xl font-bold text-gray-300">{sentence}</p>
         {#if s.defendantWasLiar}
           <p class="text-4xl md:text-5xl font-bold text-danger liar-reveal-text">맞습니다!</p>
         {:else}

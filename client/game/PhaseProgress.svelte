@@ -15,6 +15,8 @@
   const paused = $derived(game.snapshot?.isPaused ?? false);
 </script>
 
+<!-- 트랙은 항상 그린다. 타이머가 없는 페이즈에서 통째로 빼면 그 4px만큼 화면 전체가
+     위아래로 움직인다 — 연출 페이즈에 들어가고 나올 때마다 튀었다. -->
 {#if total > 0}
   <div class="h-1 bg-gray-800" role="progressbar" aria-valuemin={0} aria-valuemax={100}
        aria-valuenow={Math.round(pct)} aria-label="남은 시간">
@@ -22,4 +24,6 @@
                 {warning ? 'bg-danger' : paused ? 'bg-warning' : 'bg-primary'}"
          style="width: {pct}%"></div>
   </div>
+{:else}
+  <div class="h-1 bg-gray-800" aria-hidden="true"></div>
 {/if}
