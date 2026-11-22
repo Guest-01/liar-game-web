@@ -321,3 +321,83 @@ describe("움직임 줄이기 설정", () => {
     expect(dur(180)).toBe(0);
   });
 });
+
+describe("라운드 시작 카드", () => {
+  const check = (over: Partial<RoomSnapshot> = {}) => snapshot({
+    phase: "word-check", round: 2, totalRounds: 3, roundCategory: "동물", phaseEndsAt: 60_000, ...over,
+  });
+
+  it("★ 라운드에 막 들어오면 몇 라운드인지와 주제를 먼저 보여주고, 곧 제시어 확인으로 넘어간다", async () => {
+    const { default: WordCheck } = await import("./game/WordCheck.svelte");
+    const view = stage(WordCheck, check(), 60_000);
+    expect(view.text()).toContain("2 / 3 라운드");
+    expect(view.text()).toContain("주제 동물");
+    expect(view.text(), "카드가 떠 있는 동안에는 확인 버튼이 없다").not.toContain("탭하여 확인");
+
+    view.advance(1300);
+    expect(view.text()).toContain("탭하여 확인");
+    expect(view.text()).not.toContain("2 / 3 라운드");
+    view.stop();
+  });
+
+  it("도중에 채팅이 와도 카드가 다시 뜨지 않는다", async () => {
+    const { default: WordCheck } = await import("./game/WordCheck.svelte");
+    const view = stage(WordCheck, check(), 60_000);
+    view.advance(1300);
+    view.patch();
+    view.advance(50);
+    expect(view.text()).toContain("탭하여 확인");
+    view.stop();
+  });
+
+  it("페이즈 도중에 들어온 사람(재접속)에게는 띄우지 않는다", async () => {
+    const { default: WordCheck } = await import("./game/WordCheck.svelte");
+    const view = stage(WordCheck, check(), 40_000);   // 20초가 이미 지났다
+    expect(view.text()).toContain("탭하여 확인");
+    view.stop();
+  });
+
+  it("무제한 매치와 바보 모드도 맞게 적는다", async () => {
+    const { default: WordCheck } = await import("./game/WordCheck.svelte");
+    const view = stage(WordCheck, check({ totalRounds: 0, gameMode: "fool" }), 60_000);
+    expect(view.text()).toContain("2라운드");
+    expect(view.text()).not.toContain("2 / 0");
+    expect(view.text()).toContain("바보 모드");
+    view.stop();
+  });
+});
+
+describe("내 차례 알림", () => {
+  it("★ 나 한 사람만 기다리는 세 경우만 알린다", async () => {
+    const { myUrgentAction } = await import("./lib/turn.js");
+    const order = ["b", "a", "c", "d"];
+    const at = (over: Partial<RoomSnapshot>) => snapshot({ descriptionOrder: order, ...over });
+
+    expect(myUrgentAction(at({ phase: "description", currentDescriberIndex: 1 }), "a")).toBe("describe");
+    expect(myUrgentAction(at({ phase: "description", currentDescriberIndex: 0 }), "a"), "남의 차례").toBeNull();
+    expect(myUrgentAction(at({ phase: "description-reveal", currentDescriberIndex: 1 }), "a"), "이미 제출했다").toBeNull();
+    expect(myUrgentAction(at({ phase: "defense", defendantId: "a" }), "a")).toBe("defend");
+    expect(myUrgentAction(at({ phase: "defense", defendantId: "b" }), "a")).toBeNull();
+    expect(myUrgentAction(at({ phase: "liar-guess", defendantId: "a" }), "a")).toBe("guess");
+    // 여럿이 함께 하는 단계는 알리지 않는다 — 늘 켜져 있으면 무뎌진다
+    expect(myUrgentAction(at({ phase: "discussion" }), "a")).toBeNull();
+    expect(myUrgentAction(at({ phase: "final-vote", defendantId: "b" }), "a")).toBeNull();
+    expect(myUrgentAction(null, "a")).toBeNull();
+  });
+
+  it("관전자에게는 알리지 않는다", async () => {
+    const { myUrgentAction } = await import("./lib/turn.js");
+    const base = snapshot();
+    const s = snapshot({
+      phase: "description", descriptionOrder: ["e"], currentDescriberIndex: 0,
+      players: { ...base.players, e: player("e", "관전자", { isSpectator: true }) },
+    });
+    expect(myUrgentAction(s, "e")).toBeNull();
+  });
+
+  it("한줄 설명 화면에서 내 차례를 분명히 알린다", () => {
+    const mine = snapshot({ phase: "description", phaseEndsAt: 30_000, descriptionOrder: ["a", "b", "c", "d"] });
+    expect(renderWith(Description, mine, { me: "a", remainingMs: 30_000 })).toContain("내 차례입니다");
+    expect(renderWith(Description, mine, { me: "b", remainingMs: 30_000 })).not.toContain("내 차례입니다");
+  });
+});

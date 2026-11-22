@@ -4,6 +4,7 @@
   import { typingMsPerChar } from "../../shared/rules.js";
   import Timer from "./Timer.svelte";
   import Typewriter from "../fx/Typewriter.svelte";
+  import { reducedMotion } from "../fx/motion.js";
 
   let text = $state("");
   const s = $derived(game.snapshot!);
@@ -11,6 +12,13 @@
   const myTurn = $derived(currentId === game.mySessionId && s.phase === "description");
   // description-reveal 동안 방금 제출된 설명을 한 글자씩 보여준다
   const revealing = $derived(s.phase === "description-reveal");
+
+  // 내 차례가 오면 입력창이 화면 안에 오게 한다. 인원이 많으면 목록 아래로 밀려
+  // 폰에서는 스크롤해야 보인다. myTurn은 값이 바뀔 때만 다시 돈다.
+  let form = $state<HTMLFormElement | null>(null);
+  $effect(() => {
+    if (myTurn) form?.scrollIntoView?.({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+  });
 
   function submit(e: Event) {
     e.preventDefault();
@@ -46,7 +54,8 @@
   </ol>
 
   {#if myTurn}
-    <form onsubmit={submit} class="flex gap-2">
+    <p class="text-center font-bold text-primary fade-in">내 차례입니다 — 모두가 기다리고 있어요</p>
+    <form bind:this={form} onsubmit={submit} class="flex gap-2 p-2 rounded-xl border pulse-border">
       <!-- svelte-ignore a11y_autofocus -->
       <input bind:value={text} maxlength={DESCRIPTION_MAX} autofocus
              placeholder="제시어를 한 줄로 설명하세요"

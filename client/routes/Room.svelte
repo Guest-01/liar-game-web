@@ -12,6 +12,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { fade } from "svelte/transition";
   import { dur } from "../fx/motion.js";
+  import { URGENT_TITLE, myUrgentAction } from "../lib/turn.js";
   import LogOut from "@lucide/svelte/icons/log-out";
 
   // 채팅은 데스크톱 패널과 모바일 하단 바 중 **하나만** 렌더한다. CSS로만 숨기면
@@ -159,6 +160,18 @@
       window.removeEventListener("online", onOnline);
       setLeaveGuard(null);
     };
+  });
+
+  // 나 한 사람만 기다리는 차례(설명·변론·정답)가 오면 탭 제목을 바꾸고 폰을 한 번
+  // 울린다. 다른 탭이나 다른 앱을 보다가 30초짜리 차례를 놓치는 것이 진행을 가장
+  // 크게 끊는다. urgent는 값이 바뀔 때만 effect를 다시 돌린다 (채팅에는 돌지 않는다).
+  const urgent = $derived(myUrgentAction(game.snapshot, game.mySessionId));
+  const baseTitle = document.title;
+  $effect(() => {
+    if (!urgent) return;
+    document.title = URGENT_TITLE[urgent];
+    try { navigator.vibrate?.(200); } catch { /* 지원하지 않거나 사용자 동작 전이다 */ }
+    return () => { document.title = baseTitle; };
   });
 
   // 호스트가 내보냈다 — 안내하고 로비로 보낸다.

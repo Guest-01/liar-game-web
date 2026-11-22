@@ -2,6 +2,17 @@
   import { amSpectator, game, me, playerList, send } from "../lib/connection.svelte.js";
   import { WORD_CHECK_MS } from "../../shared/constants.js";
   import Timer from "./Timer.svelte";
+  import { reducedMotion } from "../fx/motion.js";
+  import { phaseElapsed } from "../fx/phaseClock.svelte.js";
+
+  /**
+   * 라운드 시작 카드. 점수판에서 곧장 "탭하여 확인"으로 넘어가면 몇 라운드인지,
+   * 주제가 무엇인지 볼 틈 없이 다음 판이 시작된다. 페이즈에 막 들어왔을 때만
+   * 보인다 — 도중에 다시 들어온 사람(재접속)에게는 띄우지 않는다.
+   */
+  const INTRO_MS = 1200;
+  const clock = phaseElapsed(WORD_CHECK_MS);
+  const intro = $derived(!reducedMotion() && clock.ms < INTRO_MS);
 
   let revealed = $state(false);
   const s = $derived(game.snapshot!);
@@ -14,7 +25,17 @@
 </script>
 
 <div class="text-center py-12">
-  {#if amSpectator()}
+  {#if intro}
+    <div class="py-6 fade-in">
+      <p class="text-sm text-gray-400 tabular-nums">
+        {s.totalRounds > 0 ? `${s.round} / ${s.totalRounds} 라운드` : `${s.round}라운드`}
+      </p>
+      <p class="text-4xl font-bold mt-3">주제 <span class="text-primary">{s.roundCategory}</span></p>
+      <p class="text-sm text-gray-400 mt-4">
+        {s.gameMode === "fool" ? "바보 모드 — 라이어도 자신이 라이어인지 모릅니다" : "일반 모드 — 라이어는 제시어를 받지 않습니다"}
+      </p>
+    </div>
+  {:else if amSpectator()}
     <!-- 관전자에게는 제시어가 전송되지도 않는다. 화면에도 자리를 만들지 않는다. -->
     <h2 class="text-2xl font-bold mb-2">제시어 확인 중</h2>
     <div class="mb-3"><Timer /></div>
