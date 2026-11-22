@@ -108,7 +108,7 @@ liar-game-web/
 │   ├─ lib/     connection.svelte.ts  session.ts
 │   ├─ routes/  Lobby.svelte  Create.svelte  Room.svelte
 │   ├─ game/    페이즈별 화면 컴포넌트 + 헤더·참가자 목록·채팅
-│   ├─ fx/      연출 (순서 추첨·타이핑)
+│   ├─ fx/      연출 (순서 추첨·타이핑) + 연출 시계(phaseClock)·움직임 줄이기(motion)
 │   ├─ ui/      공용 (토스트·피드백·초대 링크 입장 화면)
 │   └─ testing/ 스모크 테스트용 렌더러·합성 스냅샷
 │
@@ -525,8 +525,33 @@ room.onStateChange((s) => { game.snapshot = s.toJSON() as RoomSnapshot });
 ### 연출
 
 서버는 **페이즈와 남은 시간만** 알려준다. 타임라인은 클라이언트가 소유한다.
-Svelte의 `transition:` / `animate:` / `spring`으로 선언적으로 표현하고,
-v1에서 손으로 짠 `setInterval` 체인을 대체한다.
+
+**타임라인은 "페이즈가 시작된 뒤 흐른 시간"의 순수 함수로 그린다**
+(`client/fx/phaseClock.svelte.ts`의 `phaseElapsed(totalMs)`). 마운트될 때 한 번 서버의
+남은 시간으로 시작점을 잡고, 그 뒤로는 로컬 시계만 본다.
+
+```ts
+const clock = phaseElapsed(ORDER_REVEAL_MS);
+const now = $derived(spinAt(spin, clock.ms));      // 시각 → 그 순간의 모습
+```
+
+`$effect` 안에서 타이머를 이어 붙여 연출을 짜면 안 된다. 2026-11-22에 두 가지로 깨졌다.
+
+- effect가 스냅샷을 읽으면 **서버 상태가 바뀔 때마다**(채팅 한 줄에도) 다시 돈다.
+  `$derived(playerList())`처럼 매번 새 배열을 만드는 값을 읽는 것만으로도 그렇다.
+  순서 추첨이 처음부터 다시 돌았고 개표 카운트다운이 되돌아갔다.
+- 타이머 사슬은 한 번 밀리면 끝까지 밀려서, 느린 기기에서는 결말이 잘린다.
+
+마운트될 때 한 번만 돌아야 하는 것(점수판의 세 박자 등)은 시작 조건을 `untrack`으로
+읽고, effect 안에서는 반응 상태를 읽지 않는다.
+
+- 화면 전환·시트·토스트·순위 변동은 Svelte의 `transition:` / `animate:`로 한다.
+  길이는 `client/fx/motion.ts`의 `dur()`를 거친다 (움직임 줄이기면 0).
+- 단계 전환 페이드는 **들어오는 쪽만** 건다. 나가는 쪽까지 걸면 두 화면이 잠깐 함께
+  있어 높이가 두 배가 된다.
+- 연출 중에 숨기는 요소(타이머·진행 바)는 자리를 남긴다 (`invisible`). 통째로 빼면
+  그 높이만큼 아래 내용이 밀린다.
+- 검증: `client/fx.test.ts` — 가짜 시계로 시간을 돌리며 도중에 스냅샷을 갈아 끼운다.
 
 ### 저장소
 
@@ -534,7 +559,7 @@ v1에서 손으로 짠 `setInterval` 체인을 대체한다.
 |---|---|---|
 | 닉네임 | `localStorage` | 재방문 시 유지 |
 | 피드백 숨김 만료 | `localStorage` | |
-| **재접속 토큰** | `sessionStorage` | 탭 단위. 새로고침 복귀의 핵심 |
+| **재접속 토큰** | `localStorage` | 탭을 닫았다 열어도 유예 안이면 복귀한다 (체크리스트 H5) |
 | 방 비밀번호 | `sessionStorage` | **URL에 절대 싣지 않는다** (체크리스트 C1) |
 
 ### 입력 안전성

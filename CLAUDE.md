@@ -132,7 +132,7 @@ v1에서 가져온 것. 코드가 아니라 **콘텐츠**이므로 함부로 줄
 
 - `shared/words.ts` — 6카테고리 × 30단어 = 180단어
 - `shared/nicknames.ts` — 형용사 20 × 명사 20
-- `client/app.css` — 테마 색상 + 연출 키프레임 14종
+- `client/app.css` — 테마 색상 + 연출 키프레임 (쓰이지 않던 v1 정의 4종은 2026-11-22에 지웠다)
 - `public/` — favicon, robots, sitemap
 
 ## ⚠️ 로컬에서 서버를 띄울 때
@@ -164,6 +164,7 @@ DISCORD_WEBHOOK_URL= NODE_ENV=production node dist/server/index.js
 | `server/lobby.test.ts` | 방 요약 조회(`/api/rooms/:id`) · 링크 미리보기 OG·이스케이프 | — |
 | `client/smoke.test.ts` | 모든 화면 렌더 + **화면에 새는 정보** | 약 2초 |
 | `client/integration.test.ts` | **실 Colyseus 서버 + 실 WebSocket + Svelte 반응성** · 소켓 끊김→SDK 자동 재접속→복귀 · 초대 링크 입장 화면 | 약 8초 |
+| `client/fx.test.ts` | 연출 — 가짜 시계로 시간을 돌리며 **도중에 채팅이 와도 다시 시작되지 않는지**, 추첨 착지, 화면 튐 | — |
 | `client/conventions.test.ts` | 룬 파일 규약 (G12) | — |
 
 `integration.test.ts`가 핵심이다 — 브라우저 없이 "다른 참가자가 들어오면
@@ -211,6 +212,19 @@ npm run bots -- --help
 
 봇은 자기 단어를 말하지 않는다(중립 문구 풀). 시민 봇이 단어를 흘리면 사람이
 하는 게임이 망가지고, 라이어 봇만 말투가 다르면 정체가 드러나기 때문이다.
+
+## 연출은 "흐른 시간"으로 그린다
+
+연출을 `$effect` 안에서 타이머로 이어 붙이지 말 것. effect가 스냅샷을 읽으면 채팅 한
+줄에도 처음부터 다시 돈다 — 개표 카운트다운이 되돌아가고 추첨이 다시 돌았다
+(체크리스트 J절). **봇은 채팅을 하지 않으므로 봇으로는 이 문제가 보이지 않는다.**
+
+- `client/fx/phaseClock.svelte.ts`의 `phaseElapsed(총길이)`로 흐른 시간을 받고,
+  화면은 그 시각의 순수 함수로 그린다. 재접속·느린 기기에서도 결말이 제때 온다.
+- 새 연출에는 "도중에 `game.snapshot`을 갈아 끼워도 이어지는가" 테스트를 붙인다 (`client/fx.test.ts`).
+- 숨길 때는 자리를 남긴다 (`invisible`). `{#if}`로 빼면 아래가 밀린다.
+- 전환 길이는 `client/fx/motion.ts`의 `dur()`로 준다 (움직임 줄이기 대응).
+- 내장 브라우저로 위치를 잴 때는 화면 크기부터 지정한다 (가려진 패널은 0×0이다).
 
 ## 사람이 나가거나 자리를 비우는 순간을 먼저 의심할 것
 
