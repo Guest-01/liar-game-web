@@ -152,6 +152,19 @@ DISCORD_WEBHOOK_URL= NODE_ENV=production node dist/server/index.js
 
 자동화 테스트(`server/feedback.test.ts`)는 `fetch`를 가로채므로 안전하다.
 
+### 방문 집계 (GoatCounter)
+
+`GOATCOUNTER_CODE`(사이트 코드)가 있고 `NODE_ENV=production`일 때만 서버가 스크립트
+태그를 싣는다 (`server/shell.ts`). 시작 로그에 "방문 집계 활성/비활성"이 찍힌다.
+`npm run dev`는 Vite가 셸을 내보내므로 값이 있어도 싣지 않고, E2E·UI 캡처는 값을 비운다.
+localhost에서는 스크립트가 스스로 세지 않는다.
+
+**방 ID와 방 이름은 집계로 나가면 안 된다** (체크리스트 L절). 스크립트의 기본 동작은
+주소와 페이지 제목을 그대로 보내므로 자동 집계를 끄고(`no_onload`),
+`client/lib/analytics.ts`가 화면 종류별 고정 값(`/`·`/create`·`/room`)만 보낸다.
+집계할 것을 늘릴 때도 이 파일에서만 한다. 스크립트는 버전을 고정하고 무결성 해시를
+건다 — 버전을 올리면 파일을 받아 해시를 직접 계산한다.
+
 ## 테스트 구성
 
 **자동화(`npm test`·CI)는 브라우저를 쓰지 않는다.** 클라이언트 쪽은 10초 안에
@@ -161,10 +174,11 @@ DISCORD_WEBHOOK_URL= NODE_ENV=production node dist/server/index.js
 |---|---|---|
 | `shared/rules.test.ts` | 게임 규칙 (프레임워크 무관 순수 함수) | — |
 | `server/rooms/*.test.ts` | 룸 통합 · **정보 은닉 바이트 검증(배포 게이트)** · 이탈(`departure`) · 멈춤 방지(`stall`) · 악용 방지(`abuse`) | 약 2분 |
-| `server/lobby.test.ts` | 방 요약 조회(`/api/rooms/:id`) · 링크 미리보기 OG·이스케이프 | — |
+| `server/lobby.test.ts` | 방 요약 조회(`/api/rooms/:id`) · 링크 미리보기 OG·이스케이프 · 방문 집계 태그 | — |
 | `client/smoke.test.ts` | 모든 화면 렌더 + **화면에 새는 정보** | 약 2초 |
 | `client/integration.test.ts` | **실 Colyseus 서버 + 실 WebSocket + Svelte 반응성** · 소켓 끊김→SDK 자동 재접속→복귀 · 초대 링크 입장 화면 | 약 8초 |
 | `client/fx.test.ts` | 연출 — 가짜 시계로 시간을 돌리며 **도중에 채팅이 와도 다시 시작되지 않는지**, 추첨 착지, 화면 튐 | — |
+| `client/analytics.test.ts` | 방문 집계로 **방 ID·방 이름이 나가지 않는지** | — |
 | `client/conventions.test.ts` | 룬 파일 규약 (G12) | — |
 
 `integration.test.ts`가 핵심이다 — 브라우저 없이 "다른 참가자가 들어오면

@@ -1,6 +1,8 @@
 // 경량 라우터. 경로가 3개뿐이라 라이브러리를 쓰지 않는다.
 // URL은 절대 바꾸지 않는다: / · /create · /room/:id (이미 공유된 링크가 있다)
 
+import { trackPage } from "./lib/analytics.js";
+
 export type Route =
   | { name: "lobby" }
   | { name: "create" }
@@ -14,6 +16,8 @@ export function parse(pathname: string): Route {
 }
 
 export const route = $state<{ current: Route }>({ current: parse(location.pathname) });
+// 방문 집계 — 첫 화면과, 아래에서 화면이 바뀌는 두 곳(navigate·popstate)
+trackPage(route.current);
 
 /** 지금 화면의 경로. 뒤로가기를 취소할 때 이 경로로 되돌린다. */
 let currentPath = location.pathname;
@@ -35,6 +39,7 @@ export function navigate(path: string, replace = false): void {
   else history.pushState({}, "", path);
   currentPath = path;
   route.current = parse(path);
+  trackPage(route.current);
 }
 
 addEventListener("popstate", () => {
@@ -45,4 +50,5 @@ addEventListener("popstate", () => {
   }
   currentPath = location.pathname;
   route.current = parse(location.pathname);
+  trackPage(route.current);
 });

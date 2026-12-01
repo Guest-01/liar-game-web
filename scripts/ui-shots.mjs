@@ -826,7 +826,7 @@ async function startServer(port) {
   }
   // ⚠️ 웹훅을 비운다. 이 환경은 .env가 node 프로세스에 자동 주입될 수 있다 (CLAUDE.md)
   const child = spawn(process.execPath, ["dist/server/index.js"], {
-    env: { ...process.env, NODE_ENV: "production", PORT: String(port), DISCORD_WEBHOOK_URL: "", LOG_LEVEL: "warn" },
+    env: { ...process.env, NODE_ENV: "production", PORT: String(port), DISCORD_WEBHOOK_URL: "", GOATCOUNTER_CODE: "", LOG_LEVEL: "warn" },
     stdio: ["ignore", "ignore", "inherit"],
   });
   const base = `http://localhost:${port}`;

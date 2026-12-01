@@ -478,6 +478,7 @@ v1에서 실제 플레이로 조정된 값들. 근거 없이 바꾸지 말 것.
 - 환경변수: `PORT`, `BASE_URL`, `ALLOWED_ORIGINS`, `LOG_LEVEL`, `NODE_ENV`, `DISCORD_WEBHOOK_URL`
   - v2 현황: `ALLOWED_ORIGINS`(출처 제한)는 구현하지 않았다 — 같은 오리진 서빙이라 보류
     (체크리스트 C4, 2026-09-27). 나머지 다섯 개만 읽는다.
+  - v2 추가: `GOATCOUNTER_CODE` — 방문 집계 (2026-12-01, 체크리스트 L절). 없으면 꺼진다.
 - Dockerfile 멀티스테이지 구조
 - CI 워크플로 2종 — 테스트(`push`/`PR`), 이미지 배포(**`v*` 태그 푸시에만** 트리거)
 - `sitemap.xml`, `robots.txt`, OG 태그

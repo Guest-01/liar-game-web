@@ -56,9 +56,40 @@ export function renderHead(path: string, baseUrl: string, ctx: ShellContext = {}
   ].join("\n  ");
 }
 
-export function createShellRenderer(indexPath: string, baseUrl: string) {
+/**
+ * 방문 집계 (GoatCounter). `GOATCOUNTER_CODE`가 있을 때만 스크립트 태그를 싣는다.
+ *
+ * - **버전을 고정하고 무결성 해시를 건다.** 외부 스크립트는 페이지 안의 모든 것(내
+ *   제시어 포함)을 읽을 수 있다. `count.js`는 내용이 바뀔 수 있지만 `count.v5.js`는
+ *   바뀌지 않고, 해시가 다르면 브라우저가 실행하지 않는다. 버전을 올릴 때는 파일을 받아
+ *   해시를 직접 계산한다: `openssl dgst -sha384 -binary count.vN.js | openssl base64 -A`
+ * - **`no_onload`** — 스크립트가 스스로 세지 않는다. 기본 동작은 주소(`/room/<방 ID>`)와
+ *   페이지 제목(방 이름)을 그대로 보낸다. 무엇을 보낼지는 `client/lib/analytics.ts`가 정한다.
+ * - 인라인 스크립트를 쓰지 않는다 (설정은 속성으로). 나중에 CSP를 걸어도 그대로 돈다.
+ */
+export const ANALYTICS_SCRIPT = {
+  src: "https://gc.zgo.at/count.v5.js",
+  integrity: "sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ",
+};
+
+/** GoatCounter 사이트 코드로 쓸 수 있는 값인가. HTML 속성과 호스트 이름에 그대로 들어간다. */
+export function isAnalyticsCode(code: string): boolean {
+  return /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(code);
+}
+
+export function analyticsTag(code: string | undefined): string {
+  if (!code || !isAnalyticsCode(code)) return "";
+  return `<script data-goatcounter="https://${code}.goatcounter.com/count" `
+    + `data-goatcounter-settings='{"no_onload":true}' async src="${ANALYTICS_SCRIPT.src}" `
+    + `crossorigin="anonymous" integrity="${ANALYTICS_SCRIPT.integrity}"></script>`;
+}
+
+export function createShellRenderer(indexPath: string, baseUrl: string, analyticsCode?: string) {
   // 프로덕션에서는 한 번만 읽는다. 개발에서는 Vite가 셸을 직접 서빙한다.
   const template = readFileSync(indexPath, "utf-8");
+  const analytics = analyticsTag(analyticsCode);
+  const tail = analytics ? `\n  ${analytics}` : "";
+  // 치환 함수로 넘긴다 — 문자열로 넘기면 방 이름 속의 `$&` 같은 패턴이 해석된다
   return (path: string, ctx: ShellContext = {}): string =>
-    template.replace("<!--APP_HEAD-->", renderHead(path, baseUrl, ctx));
+    template.replace("<!--APP_HEAD-->", () => renderHead(path, baseUrl, ctx) + tail);
 }

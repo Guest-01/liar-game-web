@@ -3,6 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- 다른 사이트(글꼴·방문 집계)로 나가는 요청에 주소 전체가 실리지 않게 한다. /room/<방 ID>는
+       초대 링크다. 요즘 브라우저의 기본값이지만 예전 Safari는 주소 전체를 보냈다. -->
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <!--APP_HEAD-->
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="alternate icon" href="/favicon.png" type="image/png" />

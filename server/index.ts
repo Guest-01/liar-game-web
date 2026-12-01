@@ -10,13 +10,16 @@ import { LiarRoom } from "./rooms/LiarRoom.js";
 import { initFeedback, isFeedbackEnabled, submitFeedback, sweepCooldowns } from "./feedback.js";
 import { roomCreations } from "./limits.js";
 import { findRoom, listLobbyRooms } from "./lobby.js";
-import { createShellRenderer } from "./shell.js";
+import { createShellRenderer, isAnalyticsCode } from "./shell.js";
 import { logger } from "./logger.js";
 import { categoryNames } from "../shared/rules.js";
 
 const PORT = Number(process.env.PORT ?? 2567);
 const BASE_URL = process.env.BASE_URL ?? "https://liar-game.guest-01.dev";
 const IS_PROD = process.env.NODE_ENV === "production";
+// 방문 집계(GoatCounter) 사이트 코드. 없으면 스크립트를 아예 싣지 않는다 (server/shell.ts).
+const ANALYTICS_CODE = process.env.GOATCOUNTER_CODE?.trim() || undefined;
+const ANALYTICS_ON = IS_PROD && !!ANALYTICS_CODE && isAnalyticsCode(ANALYTICS_CODE);
 
 const here = dirname(fileURLToPath(import.meta.url));
 // dist/server/index.js 기준으로 dist/public을 가리킨다
@@ -80,7 +83,7 @@ app.get("/api/rooms/:id", async (req, res) => {
 
 // ── 정적 파일 + SPA 셸 ───────────────────────────────
 if (IS_PROD) {
-  const renderShell = createShellRenderer(join(PUBLIC_DIR, "index.html"), BASE_URL);
+  const renderShell = createShellRenderer(join(PUBLIC_DIR, "index.html"), BASE_URL, ANALYTICS_ON ? ANALYTICS_CODE : undefined);
   app.use(express.static(PUBLIC_DIR, { index: false, maxAge: "1h" }));
   app.get(/^\/(?!api|matchmake).*/, async (req, res) => {
     // 초대 링크 미리보기에 방 이름을 싣는다. 방이 없으면 일반 방 문구로 둔다.
@@ -118,6 +121,10 @@ await gameServer.listen(PORT);
   throw err;
 }
 logger.info({ port: PORT, prod: IS_PROD }, `🎮 라이어 게임 v${VERSION} 서버 http://localhost:${PORT}`);
+if (ANALYTICS_ON) logger.info(`📈 방문 집계 활성 — ${ANALYTICS_CODE}.goatcounter.com`);
+else if (ANALYTICS_CODE && !isAnalyticsCode(ANALYTICS_CODE)) logger.warn("⚠️ GOATCOUNTER_CODE 형식이 올바르지 않아 방문 집계를 끕니다 (영문 소문자·숫자·하이픈)");
+else if (ANALYTICS_CODE) logger.info("💤 방문 집계 비활성 (개발 모드에서는 싣지 않는다)");
+else logger.info("💤 방문 집계 비활성 (GOATCOUNTER_CODE 미설정)");
 
 const shutdown = async () => {
   logger.info("🛑 서버를 종료합니다");
