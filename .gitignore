@@ -38,3 +38,6 @@ test-results/
 playwright-report/
 # Playwright MCP가 남기는 스냅샷·콘솔 로그 (에이전트가 브라우저를 몰 때 생긴다)
 .playwright-mcp/
+
+# UI 캡처 결과 (scripts/ui-shots.mjs)
+ui-review/

@@ -192,6 +192,20 @@ Edge가 없는 환경(WSL 등)에서는 `npx playwright install chromium` 후
 마운트하는 1계층은 `$effect`가 도는 라우팅 경로를 통과하지 않고, 서버 테스트는
 클라 라우팅을 모른다. CSS·클릭 가능 여부만 Playwright의 몫인 게 아니다.
 
+### UI 캡처 — 레이아웃을 손봤을 때
+
+```
+npm run build
+npm run ui:shots                                   # 화면 크기 5 × 시나리오 2, 10~20분
+npm run ui:shots -- --sizes 360x640 --scenarios max   # 한 조합만
+```
+
+봇을 직접 조종해 단계마다 멈춰 세우고, 모든 화면을 찍으면서 가로 넘침·가려진 버튼·
+작은 터치 영역·잘린 글자를 함께 잰다 (`ui-review/shots/<조합>/index.json`).
+결과 폴더 `ui-review/`는 git에 올리지 않는다. **레이아웃은 내용이 가장 길고(10명·10자
+닉네임·100자 설명) 화면이 가장 좁을 때(360px) 깨진다** — `max` 시나리오가 그 조합이다.
+화면 키보드와 iOS Safari 고유 동작은 이 방법으로 볼 수 없다.
+
 ### 봇 하니스 — 실제 플레이 검증용
 
 ```
