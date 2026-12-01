@@ -224,3 +224,65 @@ test("★ 단계가 바뀌면 화면이 맨 위에서 시작한다 (폰)", async
   await Promise.all(guests.map((g) => g.leave()));
   await ctx.close();
 });
+
+// 한줄 설명 목록 (K4). 닉네임 칸이 고정폭 96px이었을 때는 10자 닉네임이 어느 화면에서나
+// 5자쯤에서 잘렸고, 폰에서는 설명 칸이 130px쯤으로 좁아졌다.
+for (const [label, viewport, mobile] of [
+  ["폰 — 닉네임 아래에 설명", { width: 360, height: 640 }, true],
+  ["데스크톱 — 한 줄", { width: 1280, height: 800 }, false],
+] as const) {
+  test(`★ 한줄 설명 목록에서 10자 닉네임이 잘리지 않는다 (${label})`, async ({ browser, baseURL }) => {
+    const ctx = await browser.newContext({ viewport, isMobile: mobile, hasTouch: mobile });
+    const host = await ctx.newPage();
+    await setNickname(host, "열글자닉네임입니다요");
+    await host.goto("/create");
+    await host.getByPlaceholder("방 이름을 입력하세요").fill("설명목록방");
+    await host.getByRole("button", { name: "방 만들기" }).click();
+    await expect(host).toHaveURL(/\/room\//);
+    const roomId = host.url().split("/room/")[1]!;
+
+    const { Client } = await import("@colyseus/sdk");
+    const guests = [];
+    for (const n of ["WWWWWWWWWW", "손님둘", "손님셋"]) {
+      guests.push(await new Client(baseURL!.replace(/^http/, "ws")).joinById(roomId, { nickname: n }));
+    }
+    await host.getByRole("button", { name: "게임 시작" }).click();
+    await host.getByText("탭하여 확인").click();
+    await host.getByRole("button", { name: "확인 완료" }).click();
+    for (const g of guests) g.send("check-word", {});
+    await expect(host.getByRole("heading", { name: "한줄 설명" })).toBeVisible({ timeout: 20_000 });
+
+    // 줄마다: 닉네임이 잘렸는가, 닉네임과 설명 칸이 어디에 놓였는가
+    const rows = await host.locator("main ol > li").evaluateAll((items) => items.map((li) => {
+      const [, nick, desc] = [...li.children] as HTMLElement[];
+      const n = nick!.getBoundingClientRect(), d = desc!.getBoundingClientRect();
+      return {
+        text: nick!.textContent,
+        cut: nick!.scrollWidth - nick!.clientWidth,
+        nickLeft: Math.round(n.left), nickTop: n.top, nickBottom: n.bottom,
+        descLeft: Math.round(d.left), descTop: d.top, descText: desc!.textContent!.trim(),
+        inside: d.right <= li.getBoundingClientRect().right,
+      };
+    }));
+    expect(rows).toHaveLength(4);
+    for (const r of rows) {
+      expect(r.cut, `"${r.text}"가 잘리지 않는다`).toBeLessThanOrEqual(0);
+      expect(r.inside, "설명 칸이 카드 안에 있다").toBe(true);
+    }
+    expect(rows.map((r) => r.text).sort()).toEqual(["WWWWWWWWWW", "손님둘", "손님셋", "열글자닉네임입니다요"]);
+
+    const speaking = rows.find((r) => r.descText === "말하는 중…")!;
+    expect(speaking, "지금 말하는 사람의 줄이 있다").toBeTruthy();
+    if (mobile) {
+      expect(speaking.descTop, "설명이 닉네임 아래 줄에 있다").toBeGreaterThanOrEqual(speaking.nickBottom - 1);
+      expect(speaking.descLeft, "닉네임과 왼쪽을 맞춘다").toBe(speaking.nickLeft);
+    } else {
+      expect(Math.abs(speaking.descTop - speaking.nickTop), "닉네임과 같은 줄에 있다").toBeLessThan(4);
+      // 모든 줄의 설명이 같은 자리에서 시작한다 (닉네임 열 폭 = 가장 긴 닉네임)
+      expect(new Set(rows.map((r) => r.descLeft)).size).toBe(1);
+    }
+
+    await Promise.all(guests.map((g) => g.leave()));
+    await ctx.close();
+  });
+}

@@ -379,6 +379,24 @@ describe("멈춤과 실수 방지 (2026-11-22)", () => {
   });
 });
 
+describe("화면 점검 반영 (2026-12-01)", () => {
+  it("최후 변론의 채팅 입력 안내는 읽는 사람 기준이다 — 피고에게는 막힌 것처럼 읽히지 않는다", async () => {
+    const { default: ChatInput } = await import("./game/ChatInput.svelte");
+    const s = snapshot({ phase: "defense", defendantId: "a" });
+    // 클래스 이름(disabled:opacity-50)이 아니라 속성을 본다
+    const DISABLED_INPUT = /<input[^>]* disabled=""/;
+
+    const mine = renderWith(ChatInput, s, { me: "a" });
+    expect(mine).toContain('placeholder="변론을 입력하세요"');
+    expect(mine).not.toContain("피고만");
+    expect(mine, "피고는 입력할 수 있다").not.toMatch(DISABLED_INPUT);
+
+    const others = renderWith(ChatInput, s, { me: "b" });
+    expect(others).toContain('placeholder="피고만 발언할 수 있습니다"');
+    expect(others, "다른 사람은 입력할 수 없다").toMatch(DISABLED_INPUT);
+  });
+});
+
 describe("라우터와 진입 화면", () => {
   it("경로를 정확히 해석한다", async () => {
     const { parse } = await import("./router.svelte.js");

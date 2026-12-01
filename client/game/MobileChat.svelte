@@ -49,7 +49,8 @@
         {:else}
           {#each preview as m (m.id)}
             <p class="text-xs truncate {m.senderId === '' ? 'text-gray-500 italic' : 'text-gray-300'}">
-              {#if m.senderId !== ""}<span class="font-semibold text-gray-200">{m.nickname}</span> {/if}{m.text}
+              <!-- 간격은 여백으로 준다. 블록 끝의 공백 문자는 Svelte가 지운다 (닉네임과 내용이 붙어 나왔다). -->
+              {#if m.senderId !== ""}<span class="font-semibold text-gray-200 mr-1.5">{m.nickname}</span>{/if}{m.text}
             </p>
           {/each}
         {/if}

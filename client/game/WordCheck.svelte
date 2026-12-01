@@ -56,13 +56,16 @@
   {:else}
     <div class="fade-in space-y-6">
       {#if my?.amILiar}
-        <div class="inline-block px-12 py-8 bg-danger/20 border border-danger rounded-2xl">
-          <p class="text-4xl font-bold text-danger">당신은 라이어입니다</p>
-          <p class="text-sm text-red-200 mt-2">제시어를 유추해서 설명하세요</p>
+        <!-- 36px·좌우 48px로는 폰에서 "당신은 라이어입 / 니다"로 끊긴다. 폰에서는 글자와
+             여백을 줄여 한 줄에 넣고, 그래도 좁으면 단어 단위로만 줄을 바꾼다. -->
+        <div class="inline-block px-5 sm:px-12 py-8 bg-danger/20 border border-danger rounded-2xl">
+          <p class="text-3xl sm:text-4xl font-bold text-danger break-keep">당신은 라이어입니다</p>
+          <p class="text-sm text-red-200 mt-2 break-keep">제시어를 유추해서 설명하세요</p>
         </div>
       {:else}
+        <!-- "인테리어 디자이너"처럼 한 줄에 안 들어가는 제시어는 띄어쓰기에서 줄을 바꾼다 -->
         <div class="inline-block px-12 py-8 bg-gray-800 rounded-2xl">
-          <p class="text-4xl font-bold text-primary">{my?.myWord}</p>
+          <p class="text-4xl font-bold text-primary break-keep">{my?.myWord}</p>
         </div>
       {/if}
 

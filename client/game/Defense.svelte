@@ -13,9 +13,15 @@
   </div>
 
   <div class="bg-warning/20 border border-warning rounded-xl p-6">
-    <p class="text-lg"><span class="font-bold">{nicknameOf(s.defendantId)}</span>님이 지목되었습니다</p>
+    <!-- 줄은 단어·문장 단위로만 바꾼다 ("…없습니 / 다)"처럼 한 글자만 넘어가지 않게) -->
+    <p class="text-lg break-keep"><span class="font-bold">{nicknameOf(s.defendantId)}</span>님이 지목되었습니다</p>
     <p class="text-sm text-gray-300 mt-1">
-      {amDefendant ? "채팅으로 변론하세요" : "변론을 들어보세요 (다른 사람은 발언할 수 없습니다)"}
+      {#if amDefendant}
+        채팅으로 변론하세요
+      {:else}
+        <span class="inline-block">변론을 들어보세요</span>
+        <span class="inline-block">(다른 사람은 발언할 수 없습니다)</span>
+      {/if}
     </p>
   </div>
 

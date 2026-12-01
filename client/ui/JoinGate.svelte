@@ -45,12 +45,17 @@
         {#if !room.isPublic}<Lock class="w-5 h-5 text-yellow-400 shrink-0" aria-label="비공개" />{/if}
         <span class="truncate">{room.name}</span>
       </h2>
-      <p class="text-xs text-gray-500 mt-1 tabular-nums">
-        {room.playerCount}/{room.maxPlayers}명
-        {#if room.inProgress}
-          · <span class="text-secondary inline-flex items-center gap-1"><Eye class="w-3 h-3" />게임 중 — 관전으로 들어가 다음 라운드부터 참여합니다</span>
-        {/if}
-      </p>
+      <p class="text-xs text-gray-500 mt-1 tabular-nums">{room.playerCount}/{room.maxPlayers}명</p>
+      {#if room.inProgress}
+        <!-- 인원 줄과 따로 둔다. 한 줄에 이으면 폰에서 가운뎃점만 줄 끝에 남았다. -->
+        <p class="text-xs text-secondary mt-1 flex items-start gap-1">
+          <Eye class="w-3 h-3 mt-0.5 shrink-0" />
+          <span>
+            <span class="inline-block">게임 중 — 관전으로 들어가</span>
+            <span class="inline-block">다음 라운드부터 참여합니다</span>
+          </span>
+        </p>
+      {/if}
     </div>
 
     <label class="block">

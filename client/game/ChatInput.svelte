@@ -12,12 +12,14 @@
 
   let text = $state("");
   const isDefense = $derived(game.snapshot?.phase === "defense");
-  const canSpeak = $derived(
-    !amSpectator() && (!isDefense || game.snapshot?.defendantId === game.mySessionId),
-  );
+  const amDefendant = $derived(game.snapshot?.defendantId === game.mySessionId);
+  const canSpeak = $derived(!amSpectator() && (!isDefense || amDefendant));
+  // 안내는 **읽는 사람 기준**으로 쓴다. 피고에게 "피고만 발언할 수 있습니다"를 보이면
+  // 입력할 수 있는데도 막힌 것처럼 읽힌다. 폰(360px)에서 한 줄에 들어가는 길이로 둔다
+  // — placeholder는 줄을 바꾸지 못하고 그냥 잘린다 (체크리스트 K4).
   const reason = $derived(
     amSpectator() ? "관전 중에는 채팅할 수 없습니다"
-    : isDefense ? "최후 변론 중에는 피고만 발언할 수 있습니다"
+    : isDefense ? (amDefendant ? "변론을 입력하세요" : "피고만 발언할 수 있습니다")
     : "메시지 입력…",
   );
 

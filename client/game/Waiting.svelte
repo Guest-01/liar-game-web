@@ -109,13 +109,15 @@
           </select>
         </div>
 
-        <div class="flex flex-wrap items-center gap-4">
-          <span class="text-sm text-gray-400 w-20">최대 인원</span>
+        <!-- 줄을 바꾸지 않는다: 슬라이더가 남는 폭만 쓰고 값은 줄어들지 않는다.
+             고정폭(160px)일 때는 360·375px에서 "10명"이 다음 줄로 떨어졌다. -->
+        <div class="flex items-center gap-4">
+          <span class="text-sm text-gray-400 w-20 shrink-0">최대 인원</span>
           <!-- 드래그 중 폭주를 막기 위해 input이 아니라 change를 쓴다 (체크리스트 D1) -->
           <input type="range" min={MIN_PLAYERS} max={MAX_PLAYERS} value={s.maxPlayers}
                  onchange={(e) => set({ maxPlayers: Number(e.currentTarget.value) })}
-                 class="w-40 accent-primary" />
-          <span class="font-medium">{s.maxPlayers}명</span>
+                 class="flex-1 min-w-0 max-w-40 accent-primary" />
+          <span class="font-medium shrink-0 tabular-nums">{s.maxPlayers}명</span>
         </div>
 
         {#each timeRows as row (row.key)}

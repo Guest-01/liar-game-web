@@ -22,7 +22,11 @@
   </div>
 
   <div class="bg-success/20 border border-success rounded-xl p-4">
-    <p class="font-bold text-success">{nicknameOf(s.defendantId)}님은 라이어가 맞았습니다!</p>
+    <!-- 10자 닉네임이면 폰에서 한 줄에 들어가지 않는다. 닉네임 뒤에서 줄을 바꾼다. -->
+    <p class="font-bold text-success">
+      <span class="inline-block">{nicknameOf(s.defendantId)}님은</span>
+      <span class="inline-block">라이어가 맞았습니다!</span>
+    </p>
   </div>
 
   {#if amLiar}
