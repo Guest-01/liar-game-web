@@ -188,6 +188,21 @@
   // order-reveal과 vote-reveal은 자체 화면을 가진다.
   const view = $derived(phase === "description-reveal" ? "description" : phase);
 
+  // 화면이 바뀌면 맨 위에서 시작한다. 토론에서 아래쪽 사람을 지목하려고 내려 둔 채로
+  // 다음 단계가 오면, 새 화면은 짧아서 브라우저가 스크롤을 페이지 끝에 맞춘다 — 폰에서는
+  // 참가자 목록만 보이고 찬성·반대 버튼(15초)이 화면 위로 나가 있었다 (체크리스트 K1).
+  // DOM이 바뀌기 **전에** 올린다. 뒤에 올리면 한줄 설명이 내 차례 입력창으로 맞춰 둔
+  // 스크롤(Description)을 되돌려 버린다. description ↔ description-reveal은 같은 화면이라
+  // 읽던 자리가 유지된다.
+  $effect.pre(() => {
+    void view;
+    window.scrollTo(0, 0);
+  });
+
+  // 데스크톱에서 오른쪽 열(참가자·채팅)을 화면 높이에 묶기 위한 상단 영역의 높이.
+  // 배너(일시정지·연결 끊김·관전)가 뜨면 달라지므로 재서 쓴다.
+  let topH = $state(0);
+
   // 라운드 중 "나가기"는 정상 퇴장이라 토큰까지 버린다. 폰에서 잘못 누르면 그 자리에서
   // 이탈 확정이고, 라이어였다면 라운드가 무효가 된다. 라운드 중에만 한 번 확인한다.
   // 관전자는 나가도 라운드에 영향이 없으므로 묻지 않는다.
@@ -210,6 +225,9 @@
   </div>
 {:else}
   <div class="min-h-screen flex flex-col">
+    <!-- 데스크톱에서는 헤더와 배너가 위에 붙어 있고, 오른쪽 열이 그 아래 남는 높이를
+         정확히 채운다. 모바일은 예전처럼 페이지와 함께 흘러간다. -->
+    <div bind:clientHeight={topH} class="bg-gray-900 lg:sticky lg:top-0 lg:z-20">
     <header class="border-b border-gray-800 px-4 py-3 flex items-center gap-3">
       <h1 class="text-lg font-bold truncate flex-1">{s.name}</h1>
       {#if s.round > 0}
@@ -235,6 +253,7 @@
     <ConnectionBanner onretry={retry} />
     <SpectatorBanner />
     <PauseBanner />
+    </div>
 
     <!-- 모바일은 하단 채팅 바(약 7rem)가 내용을 가리지 않도록 아래 여백을 둔다 -->
     <main class="flex-1 container mx-auto p-4 max-w-6xl lg:grid lg:grid-cols-5 lg:gap-6 min-h-0 {desktop.current ? '' : 'pb-32'}">
@@ -261,10 +280,19 @@
         {/key}
       </div>
 
-      <aside class="lg:col-span-2 flex flex-col gap-4 mt-6 lg:mt-0 min-h-0">
-        <PlayerList />
+      <!-- 데스크톱: 화면 높이에 묶인 열. 참가자 목록은 제 크기(최대 절반쯤)만 쓰고
+           채팅이 나머지를 채우며 **그 안에서만** 스크롤된다. 높이를 묶지 않으면 채팅이
+           메시지 수만큼 길어져 입력창과 최근 메시지가 화면 아래로 밀린다 (체크리스트 K2). -->
+      <aside class="lg:col-span-2 flex flex-col gap-4 mt-6 lg:mt-0 min-h-0 lg:sticky lg:self-start"
+             style={desktop.current ? `top: ${topH + 16}px; height: calc(100dvh - ${topH + 32}px)` : ""}>
+        <div class="shrink-0 lg:max-h-[55%] lg:overflow-y-auto rounded-xl">
+          <!-- 폰에서 게임 중에는 접어 둔다. 기다리는 사람은 각 단계 화면이 이미 이름으로
+               보여주고, 펼쳐 두면 본문 아래로 긴 목록이 한 번 더 붙는다. 대기실에서는
+               누가 들어왔는지가 핵심이라 펼친다. -->
+          <PlayerList defaultOpen={desktop.current || phase === "waiting"} />
+        </div>
         {#if desktop.current}
-          <div class="flex-1 min-h-64"><Chat /></div>
+          <div class="flex-1 min-h-0"><Chat /></div>
         {/if}
       </aside>
     </main>

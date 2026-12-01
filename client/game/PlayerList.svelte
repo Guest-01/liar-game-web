@@ -7,7 +7,17 @@
   import Check from "@lucide/svelte/icons/check";
   import UserX from "@lucide/svelte/icons/user-x";
   import Hourglass from "@lucide/svelte/icons/hourglass";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import type { PlayerSnapshot } from "../../shared/snapshot.js";
+
+  /**
+   * 처음에 펼쳐 둘지. 폰에서 게임 중에는 접어 둔다 (Room이 정한다) — 본문 아래에 긴 목록이
+   * 붙어 화면이 길어지고, 기다리는 사람은 각 단계 화면이 이미 이름으로 보여준다.
+   * 사용자가 한 번 눌러 바꾸면 그 선택을 따른다.
+   */
+  let { defaultOpen = true }: { defaultOpen?: boolean } = $props();
+  let chosen = $state<boolean | null>(null);
+  const open = $derived(chosen ?? defaultOpen);
 
   const inRound = $derived(game.snapshot?.phase !== "waiting");
   // 라운드 중에는 관전자만 강퇴할 수 있다 (서버도 같은 규칙을 강제한다)
@@ -34,14 +44,34 @@
         return null;
     }
   }
+
+  // 접힌 상태의 한 줄 요약: 아직 기다리는 인원, 접속이 끊긴 인원, 관전자 수
+  const pending = $derived.by(() => {
+    const waiting = playerList().filter((p) => p.isConnected && statusOf(p)?.done === false);
+    return waiting.length > 0 ? { count: waiting.length, label: statusOf(waiting[0]!)!.label } : null;
+  });
+  const offline = $derived(playerList().filter((p) => !p.isConnected).length);
 </script>
 
 <div class="bg-gray-800 rounded-xl p-4">
-  <h3 class="font-semibold mb-3 flex items-center gap-2">
-    <Users class="w-4 h-4 text-gray-400" />
-    참가자 <span class="tabular-nums text-gray-400 font-normal">({playerList().length}/{game.snapshot?.maxPlayers ?? 0})</span>
+  <h3 class="font-semibold">
+    <button onclick={() => (chosen = !open)} aria-expanded={open}
+            class="w-full -my-2 py-2 flex items-center gap-2 text-left">
+      <Users class="w-4 h-4 text-gray-400 shrink-0" />
+      <span class="shrink-0">참가자 <span class="tabular-nums text-gray-400 font-normal">({playerList().length}/{game.snapshot?.maxPlayers ?? 0})</span></span>
+      <span class="flex-1 min-w-0 truncate text-right text-xs font-normal text-gray-400">
+        {#if !open}
+          {#if offline > 0}<span class="text-warning">접속 끊김 {offline}명</span>{/if}
+          {#if offline > 0 && pending}<span> · </span>{/if}
+          {#if pending}<span>{pending.label} {pending.count}명</span>{/if}
+          {#if spectatorList().length > 0}<span>{offline > 0 || pending ? " · " : ""}관전 {spectatorList().length}명</span>{/if}
+        {/if}
+      </span>
+      <ChevronDown class="w-4 h-4 text-gray-500 shrink-0 transition-transform {open ? 'rotate-180' : ''}" />
+    </button>
   </h3>
-  <ul class="space-y-2">
+  {#if open}
+  <ul class="space-y-2 mt-3">
     {#each playerList() as p (p.id)}
       {@const status = statusOf(p)}
       <li class="flex items-center gap-2 px-3 py-2 rounded-lg bg-gray-700/50"
@@ -90,5 +120,6 @@
         {/each}
       </ul>
     </div>
+  {/if}
   {/if}
 </div>

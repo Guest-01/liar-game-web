@@ -159,3 +159,68 @@ test("★ 라운드 중 뒤로가기는 바로 나가지 않고 확인을 받는
 
   for (const c of contexts) await c.close();
 });
+
+// ── 레이아웃 (체크리스트 K절) ──────────────────────────
+// 브라우저만 레이아웃을 계산한다. happy-dom에서는 모든 요소의 높이가 0이라 아래 두 가지를
+// 확인할 수 없다.
+
+test("★ 데스크톱 채팅은 메시지가 쌓여도 입력창과 최신 메시지가 화면 안에 있다", async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await ctx.newPage();
+  await setNickname(page, "앨리스");
+  await page.goto("/create");
+  await page.getByPlaceholder("방 이름을 입력하세요").fill("채팅높이방");
+  await page.getByRole("button", { name: "방 만들기" }).click();
+  await expect(page).toHaveURL(/\/room\//);
+
+  // 여러 줄로 접히는 긴 메시지 6개면 패널 높이를 넘긴다 (속도 제한: 4초에 6건)
+  const input = page.getByPlaceholder("메시지 입력…");
+  for (let i = 1; i <= 6; i++) {
+    await input.fill(`${i}번째 ${"가나다라마바사 ".repeat(22)}`);
+    await input.press("Enter");
+  }
+  await expect(page.getByText(/^6번째/)).toBeVisible();
+
+  // 예전에는 패널이 메시지만큼 길어져 페이지가 늘어나고 입력창이 화면 아래로 밀렸다
+  await expect(input).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText(/^6번째/)).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight),
+    "페이지가 채팅 때문에 길어지지 않는다").toBeLessThanOrEqual(1);
+
+  await ctx.close();
+});
+
+test("★ 단계가 바뀌면 화면이 맨 위에서 시작한다 (폰)", async ({ browser, baseURL }) => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
+  const host = await ctx.newPage();
+  await setNickname(host, "앨리스");
+  await host.goto("/create");
+  await host.getByPlaceholder("방 이름을 입력하세요").fill("스크롤방");
+  await host.getByRole("button", { name: "방 만들기" }).click();
+  await expect(host).toHaveURL(/\/room\//);
+  const roomId = host.url().split("/room/")[1]!;
+
+  // 10명을 채운다 (나머지는 브라우저 없이). 사람이 적으면 화면이 바뀌는 순간 페이지가
+  // 화면보다 짧아져 스크롤이 저절로 0이 되므로, 이 문제가 드러나지 않는다.
+  const { Client } = await import("@colyseus/sdk");
+  const guests = [];
+  for (let i = 1; i <= 9; i++) {
+    guests.push(await new Client(baseURL!.replace(/^http/, "ws")).joinById(roomId, { nickname: `손님${i}` }));
+  }
+  await host.getByRole("button", { name: "게임 시작" }).click();
+  await host.getByText("탭하여 확인").click();
+  await host.getByRole("button", { name: "확인 완료" }).click();
+
+  // 접혀 있던 참가자 목록을 펼쳐 끝까지 내려 둔다 — 토론에서 아래쪽 사람을 찾아 내려간 상황
+  await host.getByRole("button", { name: /^참가자/ }).click();
+  await host.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  expect(await host.evaluate(() => window.scrollY), "아래로 내려와 있다").toBeGreaterThan(100);
+
+  // 다음 단계(순서 추첨)도 10줄이라 화면보다 길다. 예전에는 내려온 위치가 그대로 남았다
+  for (const g of guests) g.send("check-word", {});
+  await expect(host.getByText(/발언 순서/)).toBeVisible();
+  expect(await host.evaluate(() => window.scrollY)).toBe(0);
+
+  await Promise.all(guests.map((g) => g.leave()));
+  await ctx.close();
+});
