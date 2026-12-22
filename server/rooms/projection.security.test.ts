@@ -11,7 +11,7 @@
  */
 import { ColyseusTestServer, boot } from "@colyseus/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { Server } from "colyseus";
+import { Server } from "@colyseus/core";
 import { LiarRoom } from "./LiarRoom.js";
 import { startMatch } from "../testing/wait.js";
 

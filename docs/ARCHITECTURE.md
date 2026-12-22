@@ -25,7 +25,7 @@
 |---|---|---|---|
 | 런타임 | Node.js | 22 | v1과 동일, Docker 이미지 유지 |
 | 언어 | TypeScript (`strict`) | 5.x | v1은 strict가 아니어서 `!` 남발이 있었다 |
-| 실시간 | **Colyseus** | **0.17.10** (정확 고정) | StateView·allowReconnection·clock 검증 완료 |
+| 실시간 | **Colyseus** (`@colyseus/core`) | **0.17.50** (정확 고정) | StateView·allowReconnection·clock 검증 완료. 묶음 패키지 `colyseus`는 쓰지 않는다 (체크리스트 G14) |
 | 트랜스포트 | `@colyseus/ws-transport` | 0.17.x | |
 | HTTP | Express | 5.2.x | 정적 파일 + 메타 셸 + REST(피드백). 0.17이 Express 5 지원 |
 | 클라이언트 SDK | **`@colyseus/sdk`** | **0.17.43** (정확 고정) | ⚠️ 구 `colyseus.js`가 아니다 |
@@ -164,7 +164,7 @@ import { canStart } from "../shared/rules.js";   // 서버·클라이언트 완�
 
 | | 내용 |
 |---|---|
-| `dependencies` | 런타임 서버가 실제로 로드 — `colyseus`, `@colyseus/ws-transport`, `express`, `zod`, `pino` |
+| `dependencies` | 런타임 서버가 실제로 로드 — `@colyseus/core`, `@colyseus/ws-transport`, `express`, `zod`, `pino` |
 | `devDependencies` | 빌드 도구 **+ 클라이언트 라이브러리 전부** — `svelte`, `vite`, `@colyseus/sdk`, `tailwindcss`, `typescript`, `vitest`, `@colyseus/testing` |
 
 클라이언트 라이브러리가 `devDependencies`인 것이 **맞다** — 번들에 인라인되므로
@@ -252,7 +252,7 @@ class PlayerSchema extends Schema {
 }
 ```
 
-> ⚠️ `StateView`는 **`@colyseus/schema`** 에서 import 한다 (`colyseus` 아님).
+> ⚠️ `StateView`는 **`@colyseus/schema`** 에서 import 한다 (`@colyseus/core` 아님).
 
 ### 3.2 라이어 정체는 state에 없다
 

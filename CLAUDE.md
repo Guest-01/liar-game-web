@@ -59,7 +59,7 @@ in sync인지 확인한다.
 
 ```
 서버      Node 22 · TypeScript strict · ESM
-          Colyseus 0.17.10 (정확 고정) · @colyseus/ws-transport · Express 5
+          @colyseus/core 0.17.50 (정확 고정) · @colyseus/ws-transport · Express 5
 클라이언트 Svelte 5 · Vite 8 · @colyseus/sdk 0.17.43 (정확 고정)
 스타일    Tailwind 4
 테스트    Vitest · @colyseus/testing
@@ -67,7 +67,8 @@ in sync인지 확인한다.
 ```
 
 **버전은 캐럿/틸드 없이 정확 고정한다.** Colyseus 생태계가 파괴적 변경과
-파손된 배포를 낸 전례가 있다 (`REGRESSION-CHECKLIST.md` G절).
+파손된 배포를 낸 전례가 있다 (`REGRESSION-CHECKLIST.md` G절). 묶음 패키지 `colyseus`는
+쓰지 않는다 — 안 쓰는 Redis·인증·모니터링을 끌고 오고, import만으로 `.env`를 읽는다 (G14).
 
 ## 저장소 구조
 
@@ -111,7 +112,7 @@ docs/     설계 문서
 - `onLeave(client, code)` — 0.17에서 두 번째 인자가 `boolean`이 아니라 **close code**다.
   `code === 4000`이 정상 퇴장. `if (consented)`로 쓰면 **컴파일은 되고 재접속이 영영 안 된다.**
 - `Room<{ state: S }>` — 0.16의 `Room<S>`가 아니다.
-- `StateView`는 `@colyseus/schema`에서 import (`colyseus` 아님).
+- `StateView`는 `@colyseus/schema`에서 import (`@colyseus/core` 아님).
 - `Delayed.pause()`는 중첩 카운트를 하지 않는다 — 끊긴 인원 수를 직접 세야 한다.
 - `tsx`/`vite`는 타입을 검사하지 않는다. **`tsc --noEmit`을 반드시 돌릴 것.**
 
@@ -141,11 +142,14 @@ v1에서 가져온 것. 코드가 아니라 **콘텐츠**이므로 함부로 줄
 ## ⚠️ 로컬에서 서버를 띄울 때
 
 **프로젝트 루트에 실제 웹훅이 담긴 `.env`가 있는 환경**에서는
-`npm run dev`(`--env-file-if-exists=.env`)가 그 값을 읽고, dotenvx를 쓰는
-환경이라면 `--env-file` 없이 띄운 node 프로세스에도 `.env`가 자동 주입된다.
+`npm run dev`(`--env-file-if-exists=.env`)가 그 값을 읽는다. 테스트도 읽는다
+(`@colyseus/testing`이 쓰는 `@colyseus/tools`가 import만으로 `.env`를 불러온다 — 체크리스트 G14).
 그러면 **실제 `DISCORD_WEBHOOK_URL`이 들어가서** `/api/feedback` 을 찔러보면
 운영자의 실제 Discord 채널로 메시지가 나간다. `.env`가 없는 환경이라면 해당
 없다 — 서버 시작 로그에 "피드백 비활성"이 찍히는지로 확인한다.
+
+빌드한 서버(`npm start`·Docker 이미지)는 `.env`를 스스로 읽지 않는다. 값은 환경 변수로
+넘긴다 (`docker run --env-file`, compose의 `env_file`).
 
 수동으로 피드백을 시험할 때는 웹훅을 비워라:
 

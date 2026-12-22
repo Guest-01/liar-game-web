@@ -1,4 +1,4 @@
-import { CloseCode, Room, type AuthContext, type Client } from "colyseus";
+import { CloseCode, Room, type AuthContext, type Client } from "@colyseus/core";
 import { ArraySchema } from "@colyseus/schema";
 import { nanoid } from "nanoid";
 import { z } from "zod";

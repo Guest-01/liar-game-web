@@ -116,6 +116,9 @@ NODE_ENV=production node dist/server/index.js
 | `DISCORD_WEBHOOK_URL` | — | 설정하면 인앱 피드백이 켜진다. 클라이언트에 노출되지 않는다 |
 | `GOATCOUNTER_CODE` | — | [GoatCounter](https://www.goatcounter.com) 사이트 코드(`코드.goatcounter.com`의 `코드`). 설정하면 방문 집계 스크립트를 싣는다. 화면 종류(`/`·`/create`·`/room`)만 보내고 방 ID와 방 이름은 보내지 않는다 |
 
+빌드한 서버는 `.env` 파일을 스스로 읽지 않는다 (`npm run dev`만 읽는다). 컨테이너에는
+`docker run --env-file`이나 compose의 `env_file`로 넘긴다.
+
 ## v1에서 다시 만든 이유
 
 v1(Express + EJS + Alpine.js + Socket.IO)은 동작했지만 구조적 결함이 있었다.

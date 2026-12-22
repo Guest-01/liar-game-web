@@ -8,7 +8,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { flushSync, mount, unmount } from "svelte";
 import { createServer } from "node:http";
-import { Server } from "colyseus";
+import { Server } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
 import { LiarRoom } from "../server/rooms/LiarRoom.js";
 import { createRoom, game, joinRoom, leave, setEndpoint } from "./lib/connection.svelte.js";

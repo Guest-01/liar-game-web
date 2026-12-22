@@ -349,7 +349,7 @@ v1에 없던 기능이라 과거 버그는 없지만, **구조적으로 위험�
 ## G. Colyseus 특유의 함정
 
 > 출처: `docs/spikes/colyseus/FINDINGS.md` (2026-08-18 스파이크에서 **실제로 겪은** 것들).
-> 고정 버전: `colyseus@0.17.10` + `@colyseus/sdk@0.17.43`.
+> 고정 버전: `@colyseus/core@0.17.50` + `@colyseus/sdk@0.17.43` (묶음 패키지 `colyseus`는 G14 참조).
 
 ### G1. `onLeave`의 두 번째 인자는 boolean이 아니라 close code · **최우선**
 - [x] `onLeave(client, code: number)`에서 `const consented = code === 4000;`으로 판정한다.
@@ -360,8 +360,8 @@ v1에 없던 기능이라 과거 버그는 없지만, **구조적으로 위험�
 - **테스트**: 비정상 종료(4000이 아닌 코드) 후 유예 내 재접속이 성공한다.
 
 ### G2. `StateView`는 `@colyseus/schema`에서 import
-- [x] `import { StateView } from "@colyseus/schema"` — `colyseus`에서 가져오지 않는다.
-- **왜**: `colyseus`에서 import하면 `undefined`이고 런타임에야 터진다.
+- [x] `import { StateView } from "@colyseus/schema"` — `@colyseus/core`에서 가져오지 않는다.
+- **왜**: core에서 import하면 `undefined`이고 런타임에야 터진다.
 
 ### G3. `Server.listen()`을 반드시 사용
 - [x] 외부 http 서버를 직접 `listen()` 하지 않고 `gameServer.listen(PORT)`를 쓴다.
@@ -369,17 +369,25 @@ v1에 없던 기능이라 과거 버그는 없지만, **구조적으로 위험�
   `Cannot read properties of undefined (reading 'protocol')`로 죽는다.
 
 ### G4. 버전 정확 고정
-- [x] `colyseus`와 `@colyseus/sdk` 버전을 캐럿/틸드 없이 정확히 고정한다.
+- [x] `@colyseus/core`와 `@colyseus/sdk` 버전을 캐럿/틸드 없이 정확히 고정한다.
 - **왜**: `@colyseus/core@0.16.25`는 `workspace:^` 미해결 상태로 배포되어 **설치 자체가 불가능**했다.
   SDK의 `next` 태그는 이미 0.18이다. 버전 이동이 빠르고 QA가 균일하지 않다.
 - **테스트**: `npm ci`가 깨끗한 환경에서 성공한다 (CI에서 이미 검증됨).
 - **⚠️ Windows에서 `npm install`로 의존성을 추가하면 lockfile이 깨진다 (2026-09-06 실제 발생)**:
   리눅스 전용 선택 의존성(`@emnapi/core`·`@emnapi/runtime`, `@tailwindcss/oxide` 계열)
   항목이 lockfile에서 지워져 CI의 `npm ci`가 "not in sync"로 거부한다.
-  `--package-lock-only`나 lockfile 재생성으로도 복구되지 않는다.
-  **대처**: 직전 커밋의 lockfile을 되살리고(`git checkout HEAD~1 -- package-lock.json`)
+  Windows에서는 `--package-lock-only`나 lockfile 재생성으로도 복구되지 않는다.
+  **대처**: `package.json`의 버전을 손으로 고친 뒤, lockfile은 **CI와 같은 Node 22 리눅스
+  컨테이너에서** 만든다 (2026-12-22 확인 — 리눅스 전용 항목이 그대로 남는다):
+
+  ```
+  docker run --rm -v "${PWD}:/w" -w /w node:22-alpine npm install --package-lock-only --ignore-scripts
+  ```
+
+  하위 의존성만 올릴 때는 `npm install` 대신 `npm update <패키지>`를 같은 옵션으로 돌린다.
+  Docker가 없으면 직전 커밋의 lockfile을 되살리고(`git checkout HEAD~1 -- package-lock.json`)
   새 패키지 항목만 손으로 얹는다 (루트 `devDependencies` + `node_modules/<pkg>` 두 곳).
-  로컬에서 `npm ci --dry-run`이 "in sync"면 된다.
+  어느 쪽이든 로컬에서 `npm ci --dry-run`이 "in sync"면 된다.
 
 ### G5. 클라이언트 SDK 패키지명
 - [x] `colyseus.js`가 아니라 **`@colyseus/sdk`** 를 쓴다.
@@ -462,6 +470,21 @@ v1에 없던 기능이라 과거 버그는 없지만, **구조적으로 위험�
   정적 검사가 하나도 잡아주지 않는다.
 - **테스트**: `client/conventions.test.ts` 가 파일명 규약을 강제한다.
 - **함께 볼 것**: 파일명을 바꾸면 import 경로도 `*.svelte.js` 로 바꿔야 한다.
+
+### G14. 묶음 패키지 `colyseus`를 쓰지 않는다 — import만으로 `.env`를 읽는다 · **2026-12-22 발견·수정**
+- [x] 서버는 `@colyseus/core`와 `@colyseus/ws-transport`만 쓴다. `colyseus`를 다시 넣지 않는다.
+- **왜**: `colyseus`는 auth·monitor·playground·redis·tools까지 전부 다시 내보내기만 하는 묶음이다.
+  그중 `@colyseus/tools`는 **import되는 순간 `.env.<NODE_ENV>`나 `.env`를 찾아 환경 변수로 넣는다**
+  (`loadenv`). 그래서 `--env-file` 없이 띄운 서버에도 실제 웹훅이 들어갔다. 로그에 찍힌
+  `injected env … from .env`가 dotenv의 것이라, 한동안 "dotenvx를 쓰는 환경 탓"으로 잘못 적어 두었다.
+- **줄어든 것**: 운영 이미지의 패키지 208 → 139개, 크기 504 → 316MB, `npm audit --omit=dev` 25 → 4건.
+  남은 4건은 `@pm2/io`가 쓰는 `semver` 한 갈래다. `@pm2/io`는 core가 **설치돼 있을 때만** 불러오는
+  선택 패키지로, 테스트 도구(`@colyseus/tools`)가 끌고 온다. `semver`는 Node 버전을 비교하는 데만
+  쓰여 사용자 입력이 닿지 않는다.
+- **달라진 것**: 빌드한 서버와 이미지는 `.env`를 스스로 읽지 않는다. 배포한 뒤 시작 로그에
+  "피드백 활성"·"방문 집계 활성"이 그대로 찍히는지 본다. 안 찍히면 환경 변수로 넘어가지 않은 것이다.
+- **남은 것**: 테스트는 여전히 `.env`를 읽는다 (`@colyseus/testing`이 `@colyseus/tools`를 쓴다).
+- **테스트**: 다시 import하면 패키지가 없어 `npm run typecheck`가 실패한다.
 
 ---
 
@@ -746,7 +769,7 @@ GoatCounter를 붙였다 (`GOATCOUNTER_CODE`). 외부 서비스로 값이 나가
 
 ### L3. 꺼져 있을 때와 막혔을 때
 - [x] 코드가 없으면 태그 자체가 나가지 않는다 — 개발·테스트·남이 받아 쓰는 이미지.
-  E2E와 UI 캡처가 띄우는 서버는 값을 비운다 (`.env` 자동 주입 대비).
+  E2E와 UI 캡처가 띄우는 서버는 값을 비운다 (셸에 든 값이 섞이지 않게).
 - [x] 스크립트는 `async`라 앱보다 늦게 올 수 있다. 그동안의 화면은 모아 두었다가 로드된
   뒤에 보낸다. 광고 차단기에 막혀 끝내 오지 않아도 게임은 그대로 돈다.
 - [x] 같은 종류의 화면이 이어지면 한 번만 센다. 보이지 않는 탭은 보일 때 센다.

@@ -1,6 +1,6 @@
 import { ColyseusTestServer, boot } from "@colyseus/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { Server } from "colyseus";
+import type { Server } from "@colyseus/core";
 import { LiarRoom } from "./LiarRoom.js";
 
 /** 연출 대기 없이 규칙만 검증하기 위한 테스트용 방 */

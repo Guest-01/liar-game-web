@@ -1,4 +1,4 @@
-import { matchMaker } from "colyseus";
+import { matchMaker } from "@colyseus/core";
 import type { LobbyRoom } from "../shared/snapshot.js";
 
 type RoomListing = Awaited<ReturnType<typeof matchMaker.query>>[number];

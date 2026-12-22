@@ -1,8 +1,8 @@
 import { ArraySchema, MapSchema, Schema, type, view } from "@colyseus/schema";
 import type { RoomSnapshot } from "../../shared/snapshot.js";
 
-// ⚠️ StateView / @view()는 `@colyseus/schema`에서 온다. `colyseus`가 아니다.
-//    colyseus에서 import하면 undefined이고 런타임에야 터진다. (체크리스트 G2)
+// ⚠️ StateView / @view()는 `@colyseus/schema`에서 온다. `@colyseus/core`가 아니다.
+//    core에서 import하면 undefined이고 런타임에야 터진다. (체크리스트 G2)
 
 export class PlayerSchema extends Schema {
   // ── 전원 공개 ──────────────────────────────────

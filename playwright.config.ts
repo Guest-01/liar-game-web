@@ -44,8 +44,8 @@ export default defineConfig({
   webServer: {
     command: "npm run build && npm start",
     port: PORT,
-    // ⚠️ 이 환경에는 dotenvx가 node 프로세스에 .env를 자동 주입한다. 웹훅을 비워
-    //    두지 않으면 E2E가 띄운 서버가 운영자의 실제 Discord를 바라본다.
+    // ⚠️ 셸에 실제 웹훅이 들어 있을 수 있다. 비워 두지 않으면 E2E가 띄운 서버가
+    //    운영자의 실제 Discord를 바라본다.
     //    방문 집계도 같은 이유로 비운다 (비우면 스크립트 태그가 나가지 않는다).
     env: { NODE_ENV: "production", PORT: String(PORT), DISCORD_WEBHOOK_URL: "", GOATCOUNTER_CODE: "" },
     reuseExistingServer: !process.env.CI,

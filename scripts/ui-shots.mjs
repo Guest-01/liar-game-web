@@ -824,7 +824,7 @@ async function startServer(port) {
     console.error("dist/ 가 없다. 먼저 `npm run build` 를 돌릴 것.");
     process.exit(1);
   }
-  // ⚠️ 웹훅을 비운다. 이 환경은 .env가 node 프로세스에 자동 주입될 수 있다 (CLAUDE.md)
+  // ⚠️ 웹훅을 비운다. 셸에 실제 값이 들어 있으면 운영자의 Discord로 나간다 (CLAUDE.md)
   const child = spawn(process.execPath, ["dist/server/index.js"], {
     env: { ...process.env, NODE_ENV: "production", PORT: String(port), DISCORD_WEBHOOK_URL: "", GOATCOUNTER_CODE: "", LOG_LEVEL: "warn" },
     stdio: ["ignore", "ignore", "inherit"],

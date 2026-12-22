@@ -6,7 +6,7 @@
  */
 import { ColyseusTestServer, boot } from "@colyseus/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { Server } from "colyseus";
+import type { Server } from "@colyseus/core";
 import { LiarRoom } from "./LiarRoom.js";
 import { CHAT_RATE_MAX } from "../../shared/constants.js";
 import { IpWindow, PASSWORD_FAIL_MAX, clientIp, roomCreations } from "../limits.js";

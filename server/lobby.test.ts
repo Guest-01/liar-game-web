@@ -3,7 +3,7 @@
  */
 import { ColyseusTestServer, boot } from "@colyseus/testing";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { Server } from "colyseus";
+import type { Server } from "@colyseus/core";
 import { LiarRoom } from "./rooms/LiarRoom.js";
 import { findRoom, listLobbyRooms } from "./lobby.js";
 import { ANALYTICS_SCRIPT, OG_IMAGE, analyticsTag, createShellRenderer, renderHead } from "./shell.js";
